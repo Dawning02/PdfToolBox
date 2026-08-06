@@ -17,7 +17,7 @@ ErrorContract 用于统一 PdfToolbox 的错误表达，让用户知道发生了
 - 用户看到什么中文提示。
 - 前端如何展示。
 - 后端如何映射。
-- 是否需要记录到 `State/pitfalls.md`。
+- 是否需要记录到 `项目治理/05-状态与风险/风险与注意事项.md`。
 
 ## 2. 基本原则
 
@@ -204,7 +204,7 @@ export interface ToolRunError {
 
 - 保留输入。
 - 允许重试。
-- 如果连续失败，建议记录到 `State/pitfalls.md`。
+- 如果连续失败，建议记录到 `项目治理/05-状态与风险/风险与注意事项.md`。
 
 ### UNSUPPORTED_FEATURE
 
@@ -314,7 +314,7 @@ export interface ToolRunError {
 
 - 前端提示用户。
 - 开发记录到风险矩阵。
-- 必要时写入 `State/pitfalls.md`。
+- 必要时写入 `项目治理/05-状态与风险/风险与注意事项.md`。
 
 ## 7. 后端映射规则
 

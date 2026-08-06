@@ -174,7 +174,7 @@ export interface CommandResponse {
 - 前端 adapter 必须把旧返回包装成 `ToolRunResponse`。
 - 后续逐步让后端直接返回统一结构。
 - 任何旧返回都必须在命令矩阵中标记。
-- 用户已确认该兼容策略为正式迁移路线；详细阶段、旧返回映射和联调门禁见 `项目计划/ContractMigration-契约迁移计划.md`。
+- 用户已确认该兼容策略为正式迁移路线；详细阶段、旧返回映射和联调门禁见 `项目治理/02-后端与契约/ContractMigration-契约迁移计划.md`。
 
 ## 8. 输出策略
 
@@ -297,7 +297,7 @@ adapter 不负责：
 - 如必须改参数名，必须同步 ToolContract、CommandContract、adapter 和审计矩阵。
 - 返回结构变更必须保留兼容层，直到所有调用迁移完成。
 - 错误码新增必须同步 ErrorContract。
-- 高风险命令变更必须写入 `State/pitfalls.md`。
+- 高风险命令变更必须写入 `项目治理/05-状态与风险/风险与注意事项.md`。
 
 ## 15. 暂不做
 

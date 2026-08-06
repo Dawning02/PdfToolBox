@@ -145,6 +145,6 @@
 
 | 文件 | 用途 |
 |------|------|
-| `docs/development-progress.md` | 开发进度跟踪（本文件） |
-| `docs/backend-development-plan.md` | 详细设计文档 |
+| `项目治理/90-历史归档/历史开发文档/development-progress.md` | 开发进度跟踪（本文件） |
+| `项目治理/90-历史归档/历史开发文档/backend-development-plan.md` | 详细设计文档 |
 | `src/toolbox-config.json` | 工具配置（含status字段） |

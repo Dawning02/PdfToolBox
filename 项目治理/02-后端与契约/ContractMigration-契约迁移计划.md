@@ -207,8 +207,8 @@ pub struct ToolRunFailure {
 
 **Files:**
 
-- Modify: `项目计划/CommandContract-Tauri命令契约标准.md`
-- Modify: `项目计划/PdfToolbox-现状审计计划.md`
+- Modify: `项目治理/02-后端与契约/CommandContract-Tauri命令契约标准.md`
+- Modify: `项目治理/04-审计与验收/PdfToolbox-现状审计计划.md`
 
 - [ ] Step 1: 在命令矩阵中记录每个 Core 工具当前返回类型。
 - [ ] Step 2: 标记每个命令的目标 `ToolRunResponse` 结构。
@@ -246,13 +246,13 @@ pub struct ToolRunFailure {
 
 - Modify: `src/lib/command-adapters.ts`
 - Modify: `src/lib/result-utils.ts`
-- Modify: `项目计划/ContractMigration-契约迁移计划.md`
-- Modify: `State/current.md`
+- Modify: `项目治理/02-后端与契约/ContractMigration-契约迁移计划.md`
+- Modify: `项目治理/05-状态与风险/当前状态.md`
 
 - [ ] Step 1: 每完成一个 Core 命令后，把状态从 `legacy` 更新为 `native-response`。
 - [ ] Step 2: 删除该命令不再需要的旧返回包装分支。
 - [ ] Step 3: 保留通用错误映射，不删除 ErrorContract 映射。
-- [ ] Step 4: 更新 `State/current.md` 最近结果摘要。
+- [ ] Step 4: 更新 `项目治理/05-状态与风险/当前状态.md` 最近结果摘要。
 
 验收：
 

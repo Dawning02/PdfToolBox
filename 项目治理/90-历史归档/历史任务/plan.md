@@ -369,7 +369,7 @@ Phase 3: 其他小增强
 - [ ] `npx tsc --noEmit` 类型检查通过
 - [ ] `npm run build` 构建成功
 - [ ] `npm run tauri build` 生产构建成功
-- [ ] 更新 `State/current.md` 和 `State/pitfalls.md`
+- [ ] 更新 `项目治理/05-状态与风险/当前状态.md` 和 `项目治理/05-状态与风险/风险与注意事项.md`
 
 ---
 

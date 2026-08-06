@@ -45,13 +45,13 @@
 
 规则冲突时，按“用户最新决定 → Tool/Command/Error Contract → 专项计划 → 总计划”处理。任何待确认项必须明确确认时机和阻塞范围；禁止在计划中把候选方案表述为已可开发的需求。
 
-计划创建后，同步更新总计划、完整性审查报告、`AGENTS.md` 的开发前必读清单和 `State/current.md`。这些同步只更新治理与状态信息，不修改 `src/` 或 `src-tauri/`。
+计划创建后，同步更新总计划、完整性审查报告、`AGENTS.md` 的开发前必读清单和 `项目治理/05-状态与风险/当前状态.md`。这些同步只更新治理与状态信息，不修改 `src/` 或 `src-tauri/`。
 
 ## 5. 验证与验收基线
 
 `PdfToolbox-验证与验收计划.md` 以 `2026-08-06-core10-regression-design.md` 为唯一设计输入：建立无敏感合成 `test-assets/`、以 Rust 自动化结构回归覆盖 Core 10、以人工视觉检查确认中文水印、页码和旋转效果。
 
-常规门禁是 `cargo test`、`npm run lint` 与 `npm run build`；Core 10 发布级门禁额外要求所有样本回归和人工视觉检查通过，已知限制写入 `State/pitfalls.md`。Playwright 与 Tauri 安装包构建不纳入本计划包的第一轮执行范围。
+常规门禁是 `cargo test`、`npm run lint` 与 `npm run build`；Core 10 发布级门禁额外要求所有样本回归和人工视觉检查通过，已知限制写入 `项目治理/05-状态与风险/风险与注意事项.md`。Playwright 与 Tauri 安装包构建不纳入本计划包的第一轮执行范围。
 
 ## 6. 非目标
 

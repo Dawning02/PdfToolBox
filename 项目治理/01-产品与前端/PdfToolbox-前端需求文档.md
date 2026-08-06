@@ -20,13 +20,13 @@
 
 前端需求必须同时遵守以下文档：
 
-- `项目计划/PdfToolbox-企业级前后端并行开发总计划.md`
-- `项目计划/ToolContract-工具契约标准.md`
-- `项目计划/CommandContract-Tauri命令契约标准.md`
-- `项目计划/ErrorContract-错误模型标准.md`
-- `项目计划/ContractMigration-契约迁移计划.md`
-- `项目计划/PdfToolbox-前端UI风格规范.md`
-- `项目计划/PdfToolbox-前端组件拆分计划.md`
+- `项目治理/03-执行与协作/PdfToolbox-企业级前后端并行开发总计划.md`
+- `项目治理/02-后端与契约/ToolContract-工具契约标准.md`
+- `项目治理/02-后端与契约/CommandContract-Tauri命令契约标准.md`
+- `项目治理/02-后端与契约/ErrorContract-错误模型标准.md`
+- `项目治理/02-后端与契约/ContractMigration-契约迁移计划.md`
+- `项目治理/01-产品与前端/PdfToolbox-前端UI风格规范.md`
+- `项目治理/01-产品与前端/PdfToolbox-前端组件拆分计划.md`
 
 当前前端现状：
 

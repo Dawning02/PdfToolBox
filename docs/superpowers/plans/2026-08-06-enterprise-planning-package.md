@@ -13,8 +13,8 @@
 ### Task 1: 产品信息架构与首页计划
 
 **Files:**
-- Create: `项目计划/PdfToolbox-产品信息架构计划.md`
-- Create: `项目计划/PdfToolbox-首页改版计划.md`
+- Create: `项目治理/01-产品与前端/PdfToolbox-产品信息架构计划.md`
+- Create: `项目治理/01-产品与前端/PdfToolbox-首页改版计划.md`
 
 - [ ] **Step 1: 创建产品信息架构计划**
 
@@ -26,15 +26,15 @@
 
 - [ ] **Step 3: 验证交叉引用**
 
-Run: `Select-String -Path '项目计划/PdfToolbox-产品信息架构计划.md','项目计划/PdfToolbox-首页改版计划.md' -Pattern 'ToolContract|pending|paused|Core|决策门禁'`
+Run: `Select-String -Path '项目治理/01-产品与前端/PdfToolbox-产品信息架构计划.md','项目治理/01-产品与前端/PdfToolbox-首页改版计划.md' -Pattern 'ToolContract|pending|paused|Core|决策门禁'`
 
 Expected: 两个文件都引用 ToolContract，且首页计划包含状态治理和 Core 六项。
 
 ### Task 2: 详情页与可访问性计划
 
 **Files:**
-- Create: `项目计划/PdfToolbox-详情页改版计划.md`
-- Create: `项目计划/PdfToolbox-交互与可访问性计划.md`
+- Create: `项目治理/01-产品与前端/PdfToolbox-详情页改版计划.md`
+- Create: `项目治理/01-产品与前端/PdfToolbox-交互与可访问性计划.md`
 
 - [ ] **Step 1: 创建详情页改版计划**
 
@@ -46,14 +46,14 @@ Expected: 两个文件都引用 ToolContract，且首页计划包含状态治理
 
 - [ ] **Step 3: 验证状态和契约边界**
 
-Run: `Select-String -Path '项目计划/PdfToolbox-详情页改版计划.md','项目计划/PdfToolbox-交互与可访问性计划.md' -Pattern 'ToolRunResponse|隐私优先|常见问题|ARIA|reduced motion'`
+Run: `Select-String -Path '项目治理/01-产品与前端/PdfToolbox-详情页改版计划.md','项目治理/01-产品与前端/PdfToolbox-交互与可访问性计划.md' -Pattern 'ToolRunResponse|隐私优先|常见问题|ARIA|reduced motion'`
 
 Expected: 详情页计划覆盖统一结果和右栏规则；可访问性计划覆盖 ARIA 与 reduced motion。
 
 ### Task 3: 验证与验收计划
 
 **Files:**
-- Create: `项目计划/PdfToolbox-验证与验收计划.md`
+- Create: `项目治理/04-审计与验收/PdfToolbox-验证与验收计划.md`
 - Reference: `docs/superpowers/specs/2026-08-06-core10-regression-design.md`
 
 - [ ] **Step 1: 创建验证与验收计划**
@@ -66,15 +66,15 @@ Expected: 详情页计划覆盖统一结果和右栏规则；可访问性计划�
 
 - [ ] **Step 3: 验证基线一致性**
 
-Run: `Select-String -Path '项目计划/PdfToolbox-验证与验收计划.md' -Pattern 'test-assets|Core 10|cargo test|npm run lint|npm run build|Go/No-Go'`
+Run: `Select-String -Path '项目治理/04-审计与验收/PdfToolbox-验证与验收计划.md' -Pattern 'test-assets|Core 10|cargo test|npm run lint|npm run build|Go/No-Go'`
 
 Expected: 正式计划完整覆盖已批准规格中的资产、自动化、人工检查和门禁。
 
 ### Task 4: 并行协作与分阶段验收计划
 
 **Files:**
-- Create: `项目计划/PdfToolbox-前后端并行协作计划.md`
-- Create: `项目计划/PdfToolbox-分阶段验收计划.md`
+- Create: `项目治理/03-执行与协作/PdfToolbox-前后端并行协作计划.md`
+- Create: `项目治理/03-执行与协作/PdfToolbox-分阶段验收计划.md`
 
 - [ ] **Step 1: 创建前后端并行协作计划**
 
@@ -86,17 +86,17 @@ Expected: 正式计划完整覆盖已批准规格中的资产、自动化、人�
 
 - [ ] **Step 3: 验证治理交接**
 
-Run: `Select-String -Path '项目计划/PdfToolbox-前后端并行协作计划.md','项目计划/PdfToolbox-分阶段验收计划.md' -Pattern '契约冻结|分支|阻塞|Go/No-Go|回滚|验证与验收'`
+Run: `Select-String -Path '项目治理/03-执行与协作/PdfToolbox-前后端并行协作计划.md','项目治理/03-执行与协作/PdfToolbox-分阶段验收计划.md' -Pattern '契约冻结|分支|阻塞|Go/No-Go|回滚|验证与验收'`
 
 Expected: 协作计划覆盖冻结与分支；分阶段验收计划覆盖 Go/No-Go、回滚和验证依赖。
 
 ### Task 5: 同步治理入口与状态
 
 **Files:**
-- Modify: `项目计划/PdfToolbox-企业级前后端并行开发总计划.md`
-- Modify: `项目计划/PdfToolbox-计划完整性审查报告.md`
+- Modify: `项目治理/03-执行与协作/PdfToolbox-企业级前后端并行开发总计划.md`
+- Modify: `项目治理/04-审计与验收/PdfToolbox-计划完整性审查报告.md`
 - Modify: `AGENTS.md`
-- Modify: `State/current.md`
+- Modify: `项目治理/05-状态与风险/当前状态.md`
 
 - [ ] **Step 1: 更新总计划与审查报告**
 
@@ -108,7 +108,7 @@ Expected: 协作计划覆盖冻结与分支；分阶段验收计划覆盖 Go/No-
 
 - [ ] **Step 3: 更新当前状态**
 
-在 `State/current.md` 记录：用户已确认建立 `test-assets/`、直接覆盖 Core 10、采用 Rust 自动化加人工视觉检查；记录七份计划已建立但尚未开始源码实施。
+在 `项目治理/05-状态与风险/当前状态.md` 记录：用户已确认建立 `test-assets/`、直接覆盖 Core 10、采用 Rust 自动化加人工视觉检查；记录七份计划已建立但尚未开始源码实施。
 
 - [ ] **Step 4: 最终文档验证**
 

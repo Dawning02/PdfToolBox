@@ -882,7 +882,7 @@ interface ToolDefinition {
 - 把 UI 状态转换为 Tauri invoke 参数。
 - 兼容旧后端返回。
 - 未来逐步迁移到统一 `ToolRunResult`。
-- 迁移规范以 `项目计划/ContractMigration-契约迁移计划.md` 为准。
+- 迁移规范以 `项目治理/02-后端与契约/ContractMigration-契约迁移计划.md` 为准。
 
 禁止：
 
@@ -1165,7 +1165,7 @@ function getToolStatusTone(tool: ToolDefinition): 'default' | 'success' | 'warni
 - Tauri 参数命名不被组件硬编码扩散。
 - 错误、成功、处理中状态可见。
 - 小窗口不发生明显重叠。
-- 文档和 `State/current.md` 已更新。
+- 文档和 `项目治理/05-状态与风险/当前状态.md` 已更新。
 
 ## 16. 当前不进入开发
 

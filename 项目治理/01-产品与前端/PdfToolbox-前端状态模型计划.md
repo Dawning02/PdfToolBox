@@ -23,14 +23,14 @@
 
 本计划必须和以下文档一致：
 
-- `项目计划/PdfToolbox-企业级前后端并行开发总计划.md`
-- `项目计划/ToolContract-工具契约标准.md`
-- `项目计划/CommandContract-Tauri命令契约标准.md`
-- `项目计划/ErrorContract-错误模型标准.md`
-- `项目计划/ContractMigration-契约迁移计划.md`
-- `项目计划/PdfToolbox-前端需求文档.md`
-- `项目计划/PdfToolbox-前端组件拆分计划.md`
-- `项目计划/PdfToolbox-前端UI风格规范.md`
+- `项目治理/03-执行与协作/PdfToolbox-企业级前后端并行开发总计划.md`
+- `项目治理/02-后端与契约/ToolContract-工具契约标准.md`
+- `项目治理/02-后端与契约/CommandContract-Tauri命令契约标准.md`
+- `项目治理/02-后端与契约/ErrorContract-错误模型标准.md`
+- `项目治理/02-后端与契约/ContractMigration-契约迁移计划.md`
+- `项目治理/01-产品与前端/PdfToolbox-前端需求文档.md`
+- `项目治理/01-产品与前端/PdfToolbox-前端组件拆分计划.md`
+- `项目治理/01-产品与前端/PdfToolbox-前端UI风格规范.md`
 
 当前现状：
 
@@ -457,8 +457,8 @@ export interface ToolRunDisplayResult {
 **Files:**
 
 - Modify: `src/ToolDetailView.tsx`
-- Modify: `项目计划/PdfToolbox-前端需求文档.md`
-- Modify: `State/current.md`
+- Modify: `项目治理/01-产品与前端/PdfToolbox-前端需求文档.md`
+- Modify: `项目治理/05-状态与风险/当前状态.md`
 
 - [ ] **Step 1: 把状态机规则写回前端需求文档。**
 - [ ] **Step 2: 更新当前状态文件记录。**

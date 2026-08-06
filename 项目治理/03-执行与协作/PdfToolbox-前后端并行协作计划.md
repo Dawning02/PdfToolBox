@@ -55,7 +55,7 @@ UI 只消费 `ToolRunResponse`，前端 adapter 负责 camelCase 参数、legacy
 
 - 影响 active Core 主链路的阻塞：停止相关合并，进入 No-Go 或最小回滚评估。
 - Advanced/Experimental 阻塞：保持 `pending`/`paused`，不能遮蔽为可用。
-- 连续失败、构建环境风险或高风险错误：同步 `State/pitfalls.md` 和风险矩阵。
+- 连续失败、构建环境风险或高风险错误：同步 `项目治理/05-状态与风险/风险与注意事项.md` 和风险矩阵。
 
 ## 6. 分支与集成门禁
 

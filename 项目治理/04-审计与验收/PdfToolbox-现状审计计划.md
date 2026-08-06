@@ -24,12 +24,12 @@
 
 审计前必须读取：
 
-- `State/current.md`
-- `State/pitfalls.md`
-- `项目计划/PdfToolbox-企业级前后端并行开发总计划.md`
-- `项目计划/ToolContract-工具契约标准.md`
-- `项目计划/CommandContract-Tauri命令契约标准.md`
-- `项目计划/ErrorContract-错误模型标准.md`
+- `项目治理/05-状态与风险/当前状态.md`
+- `项目治理/05-状态与风险/风险与注意事项.md`
+- `项目治理/03-执行与协作/PdfToolbox-企业级前后端并行开发总计划.md`
+- `项目治理/02-后端与契约/ToolContract-工具契约标准.md`
+- `项目治理/02-后端与契约/CommandContract-Tauri命令契约标准.md`
+- `项目治理/02-后端与契约/ErrorContract-错误模型标准.md`
 - `src/toolbox-config.json`
 - `src/types.ts`
 - `src/App.tsx`
@@ -48,7 +48,7 @@
 建议输出到：
 
 ```text
-项目计划/审计输出/
+项目治理/04-审计与验收/审计输出/
 ├── 工具矩阵.md
 ├── 命令矩阵.md
 ├── 前端入口矩阵.md
@@ -256,8 +256,8 @@
 - 每个 high 风险功能都有风险说明。
 - 每个 pending/paused/experimental 工具有展示策略。
 - Core 工具候选列表可以被用户最终确认。
-- 审计结果写入 `State/current.md` 摘要。
-- 新风险写入 `State/pitfalls.md`。
+- 审计结果写入 `项目治理/05-状态与风险/当前状态.md` 摘要。
+- 新风险写入 `项目治理/05-状态与风险/风险与注意事项.md`。
 
 ## 12. 暂不做
 

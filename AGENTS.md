@@ -2,62 +2,49 @@
 
 一个基于 **Rust + Tauri 2.x** 的本地 PDF 处理桌面应用。所有操作在本地完成，无需联网。
 
-## 项目计划与开发前置约束
+## 项目治理与开发前置约束
 
-项目根目录下的 `项目计划/` 是企业级开发约束入口。任何涉及前端、后端、契约、UI、验收或发布的开发任务，都必须先读取对应计划文件，再开始实现。
+项目根目录下的 `项目治理/` 是规则、计划、进度、验收与恢复资料的唯一导航入口。任何涉及前端、后端、契约、UI、验收或发布的开发任务，都必须先阅读对应治理资料，再开始实现。
 
-### 计划目录结构
+### 治理目录结构
 
 ```
-项目计划/
-├── PdfToolbox-企业级前后端并行开发总计划.md  # 总体目标、阶段、分工、治理和验收
-├── ToolContract-工具契约标准.md              # 工具输入、设置、命令、输出、状态契约
-├── CommandContract-Tauri命令契约标准.md      # 前端 invoke、Tauri 参数、返回模式、命令准入
-├── ErrorContract-错误模型标准.md             # 错误码、中文提示、恢复策略、隐私规则
-├── ContractMigration-契约迁移计划.md         # 旧返回兼容、统一后端返回、adapter 迁移和联调门禁
-├── PdfToolbox-现状审计计划.md                # 工具矩阵、命令矩阵、风险矩阵、构建基线模板
-├── PdfToolbox-前端UI风格规范.md              # UI 风格、RGB 配色、字号、圆角、按钮、卡片、导航
-├── PdfToolbox-前端组件拆分计划.md            # 前端分层、组件职责、props API、迁移顺序、复用边界
-├── PdfToolbox-前端需求文档.md                # 首页、详情页、特殊工具、adapter 和统一结果前端需求
-├── PdfToolbox-前端状态模型计划.md            # ToolRunState、状态事件、状态转移、重试/重置和详情页状态 hook
-├── PdfToolbox-后端需求文档.md                # Tauri 命令、输出、错误、迁移和测试后端需求
-├── PdfToolbox-前后端接口统一需求文档.md      # ToolContract、CommandContract、ErrorContract、迁移兼容统一入口
-├── PdfToolbox-产品信息架构计划.md            # 首页层级、导航、工具状态、搜索和离线边界
-├── PdfToolbox-首页改版计划.md                # 首页组件、Core 快捷区、状态展示、响应式和验收
-├── PdfToolbox-详情页改版计划.md              # 三栏工作台、特殊模块、结果和窄屏流程
-├── PdfToolbox-交互与可访问性计划.md          # 键盘、焦点、ARIA、动效、小窗口和屏幕阅读器基线
-├── PdfToolbox-验证与验收计划.md              # test-assets、Core 10 回归、人工检查和 Go/No-Go
-├── PdfToolbox-前后端并行协作计划.md          # 契约冻结、adapter/mock、阻塞、合并和分支门禁
-├── PdfToolbox-分阶段验收计划.md              # Sprint 0–5 入口、DoD、回滚和状态回写
-├── PdfToolbox-计划完整性审查报告.md          # 当前计划缺口、待确认项、后续应补文档
-└── 审计输出/                                # Sprint 0 工具矩阵、命令矩阵、风险矩阵等实际审计结果
+项目治理/
+├── README.md                                  # 总入口、读取顺序、恢复基线
+├── 00-总览与决策/                              # 索引、进度看板、决策登记册
+├── 01-产品与前端/                              # 产品、页面、UI、组件、状态和可访问性
+├── 02-后端与契约/                              # 工具、命令、错误、迁移与接口约束
+├── 03-执行与协作/                              # 总计划、并行协作与分阶段验收
+├── 04-审计与验收/                              # 现状审计、完整性审查、验证与审计输出
+├── 05-状态与风险/                              # 当前状态、已知限制和恢复上下文
+└── 90-历史归档/                                # 历史任务和开发记录，不替代当前规则
 ```
 
-后续如果新增计划文档（如 `PdfToolbox-前端状态模型计划.md`、`PdfToolbox-详情页改版计划.md` 等），也必须纳入本章节的读取规则。
+`docs/superpowers/` 保留原位，作为规格与执行计划来源；`.codex/` 和 `.vs/` 是本地工具/IDE 数据，不纳入治理或恢复提交。新增治理文档必须登记到 `项目治理/00-总览与决策/项目治理索引.md`，并纳入本章节的读取规则。
 
 ### 开发前必须读取的文件
 
 开始任何开发前，必须先读取：
 
-1. `State/current.md` — 确认当前 Phase、已完成事项、待办和用户决策
-2. `State/pitfalls.md` — 确认已知限制、编译问题、架构风险
-3. `项目计划/PdfToolbox-企业级前后端并行开发总计划.md` — 确认当前任务是否符合企业级总计划
-4. `项目计划/PdfToolbox-计划完整性审查报告.md` — 确认任务是否属于尚未细分或尚未确认范围
+1. `项目治理/05-状态与风险/当前状态.md` — 确认当前 Phase、已完成事项、待办和用户决策
+2. `项目治理/05-状态与风险/风险与注意事项.md` — 确认已知限制、编译问题、架构风险
+3. `项目治理/03-执行与协作/PdfToolbox-企业级前后端并行开发总计划.md` — 确认当前任务是否符合企业级总计划
+4. `项目治理/04-审计与验收/PdfToolbox-计划完整性审查报告.md` — 确认任务是否属于尚未细分或尚未确认范围
 
 按任务类型额外读取：
 
 | 任务类型 | 必读文件 |
 |---------|----------|
-| UI/页面/组件/样式 | `项目计划/PdfToolbox-前端UI风格规范.md`，`项目计划/PdfToolbox-前端组件拆分计划.md`，`项目计划/PdfToolbox-交互与可访问性计划.md` |
-| 工具配置/工具状态/工具输入输出 | `项目计划/ToolContract-工具契约标准.md` |
-| Tauri invoke/命令参数/前后端契约 | `项目计划/ToolContract-工具契约标准.md`，`项目计划/CommandContract-Tauri命令契约标准.md`，`项目计划/ContractMigration-契约迁移计划.md`，`项目计划/PdfToolbox-前后端接口统一需求文档.md`，并检查总计划中的契约先行要求 |
-| 错误处理/错误提示/后端错误映射 | `项目计划/ErrorContract-错误模型标准.md` |
-| 现状审计/工具矩阵/命令矩阵 | `项目计划/PdfToolbox-现状审计计划.md`，并优先检查 `项目计划/审计输出/` 的最新结果 |
-| 首页改版 | `项目计划/PdfToolbox-产品信息架构计划.md`，`项目计划/PdfToolbox-首页改版计划.md`，`项目计划/PdfToolbox-前端UI风格规范.md` 中的首页规范，`项目计划/PdfToolbox-前端组件拆分计划.md` 中的 catalog 拆分计划，`项目计划/PdfToolbox-交互与可访问性计划.md`，以及总计划中的首页方向 |
-| 详情页改版 | `项目计划/PdfToolbox-详情页改版计划.md`，`项目计划/PdfToolbox-前端UI风格规范.md` 中的详情页规范，`项目计划/PdfToolbox-前端组件拆分计划.md` 中的 tool-workspace/tool-modules 拆分计划，`项目计划/PdfToolbox-前端需求文档.md`，`项目计划/PdfToolbox-前端状态模型计划.md`，`项目计划/ContractMigration-契约迁移计划.md` 中的统一结果消费规则，`项目计划/PdfToolbox-交互与可访问性计划.md`，以及总计划中的详情页方向 |
-| 后端命令/PDF 处理 | `State/pitfalls.md`，`项目计划/PdfToolbox-后端需求文档.md`，`项目计划/CommandContract-Tauri命令契约标准.md`，`项目计划/ContractMigration-契约迁移计划.md`，`项目计划/ErrorContract-错误模型标准.md`，总计划中的后端命令治理计划，Tauri v2 参数命名规则 |
-| 测试/验收/发布 | `项目计划/PdfToolbox-验证与验收计划.md`，`项目计划/PdfToolbox-分阶段验收计划.md`，总计划中的测试与质量计划、发布治理计划 |
-| 前后端并行/联调/合并 | `项目计划/PdfToolbox-前后端并行协作计划.md`，ToolContract、CommandContract、ErrorContract、ContractMigration 与验证与验收计划 |
+| UI/页面/组件/样式 | `项目治理/01-产品与前端/PdfToolbox-前端UI风格规范.md`，`项目治理/01-产品与前端/PdfToolbox-前端组件拆分计划.md`，`项目治理/01-产品与前端/PdfToolbox-交互与可访问性计划.md` |
+| 工具配置/工具状态/工具输入输出 | `项目治理/02-后端与契约/ToolContract-工具契约标准.md` |
+| Tauri invoke/命令参数/前后端契约 | `项目治理/02-后端与契约/ToolContract-工具契约标准.md`，`项目治理/02-后端与契约/CommandContract-Tauri命令契约标准.md`，`项目治理/02-后端与契约/ContractMigration-契约迁移计划.md`，`项目治理/02-后端与契约/PdfToolbox-前后端接口统一需求文档.md`，并检查总计划中的契约先行要求 |
+| 错误处理/错误提示/后端错误映射 | `项目治理/02-后端与契约/ErrorContract-错误模型标准.md` |
+| 现状审计/工具矩阵/命令矩阵 | `项目治理/04-审计与验收/PdfToolbox-现状审计计划.md`，并优先检查 `项目治理/04-审计与验收/审计输出/` 的最新结果 |
+| 首页改版 | `项目治理/01-产品与前端/PdfToolbox-产品信息架构计划.md`，`项目治理/01-产品与前端/PdfToolbox-首页改版计划.md`，`项目治理/01-产品与前端/PdfToolbox-前端UI风格规范.md` 中的首页规范，`项目治理/01-产品与前端/PdfToolbox-前端组件拆分计划.md` 中的 catalog 拆分计划，`项目治理/01-产品与前端/PdfToolbox-交互与可访问性计划.md`，以及总计划中的首页方向 |
+| 详情页改版 | `项目治理/01-产品与前端/PdfToolbox-详情页改版计划.md`，`项目治理/01-产品与前端/PdfToolbox-前端UI风格规范.md` 中的详情页规范，`项目治理/01-产品与前端/PdfToolbox-前端组件拆分计划.md` 中的 tool-workspace/tool-modules 拆分计划，`项目治理/01-产品与前端/PdfToolbox-前端需求文档.md`，`项目治理/01-产品与前端/PdfToolbox-前端状态模型计划.md`，`项目治理/02-后端与契约/ContractMigration-契约迁移计划.md` 中的统一结果消费规则，`项目治理/01-产品与前端/PdfToolbox-交互与可访问性计划.md`，以及总计划中的详情页方向 |
+| 后端命令/PDF 处理 | `项目治理/05-状态与风险/风险与注意事项.md`，`项目治理/02-后端与契约/PdfToolbox-后端需求文档.md`，`项目治理/02-后端与契约/CommandContract-Tauri命令契约标准.md`，`项目治理/02-后端与契约/ContractMigration-契约迁移计划.md`，`项目治理/02-后端与契约/ErrorContract-错误模型标准.md`，总计划中的后端命令治理计划，Tauri v2 参数命名规则 |
+| 测试/验收/发布 | `项目治理/04-审计与验收/PdfToolbox-验证与验收计划.md`，`项目治理/03-执行与协作/PdfToolbox-分阶段验收计划.md`，总计划中的测试与质量计划、发布治理计划 |
+| 前后端并行/联调/合并 | `项目治理/03-执行与协作/PdfToolbox-前后端并行协作计划.md`，`项目治理/02-后端与契约/ToolContract-工具契约标准.md`、`CommandContract-Tauri命令契约标准.md`、`ErrorContract-错误模型标准.md`、`ContractMigration-契约迁移计划.md` 与验证与验收计划 |
 
 ### 禁止无计划开发
 
@@ -70,7 +57,7 @@
 
 ### 计划缺失时的处理
 
-如果任务命中 `PdfToolbox-计划完整性审查报告.md` 中列出的缺口（例如现状审计、CommandContract、ErrorContract、组件 API、状态机事件、分阶段 DoD 等），必须先补计划或向用户确认方案，再开发。
+如果任务命中 `项目治理/04-审计与验收/PdfToolbox-计划完整性审查报告.md` 中列出的缺口（例如现状审计、CommandContract、ErrorContract、组件 API、状态机事件、分阶段 DoD 等），必须先补计划或向用户确认方案，再开发。
 
 如果用户要求“先不要开发”，只能更新计划、规范、审查报告或状态文件，不得修改 `src/` 或 `src-tauri/` 业务源码。
 
@@ -195,13 +182,13 @@ pub fn add_page_numbers(
 
 ## 上下文管理
 
-**必须在以下时机将任务状态持久化到 `State/` 目录：**
+**必须在以下时机将任务状态持久化到 `项目治理/05-状态与风险/`：**
 
-1. **每 10 轮对话后** — 检查轮次，若超过 10 轮则将当前状态写入 `State/current.md`
+1. **每 10 轮对话后** — 检查轮次，若超过 10 轮则将当前状态写入 `项目治理/05-状态与风险/当前状态.md`
 2. **用户要求清理上下文（`/compact` 或明确要求）时** — 必须先写状态再允许清理
 3. **重要阶段完成后** — 如完成一个 Phase 或修复关键问题
 
-### State/current.md
+### 当前状态.md
 
 记录当前对话的工作进度：
 - 当前正在进行的任务/Phase
@@ -209,7 +196,7 @@ pub fn add_page_numbers(
 - 待办的下一个任务
 - 最近的命令执行结果摘要
 
-### State/pitfalls.md
+### 风险与注意事项.md
 
 记录项目中已知的问题和注意事项：
 - 编译/运行环境问题（如 Rust 工具链兼容性）
@@ -221,7 +208,7 @@ pub fn add_page_numbers(
 
 ## 附录：技术栈、项目结构、常用命令
 
-本附录是项目基线信息。开发前仍应优先读取 `项目计划/` 和 `State/` 中的当前约束；如果本附录与计划文件冲突，以计划文件和用户最新决策为准。
+本附录是项目基线信息。开发前仍应优先读取 `项目治理/` 中的当前约束；如果本附录与计划文件冲突，以计划文件和用户最新决策为准。
 
 ### 技术栈
 
@@ -230,7 +217,7 @@ pub fn add_page_numbers(
 - **桌面**: Tauri 2.x (WebView2), 支持 Windows/macOS/Linux
 - **PDF 预览**: `pdfjs-dist`
 - **图标**: `lucide-react`
-- **规划与状态**: `项目计划/` 保存企业级计划，`State/` 保存当前进度和已知风险
+- **规划与状态**: `项目治理/` 保存规则、计划、审计、进度和已知风险
 
 ### 项目结构
 
@@ -256,26 +243,15 @@ pdftoolbox/
 │   ├── tauri.conf.json        # Tauri 窗口/构建配置
 │   ├── icons/                 # Tauri 构建图标资源
 │   └── capabilities/          # 权限配置 (dialog)
-├── 项目计划/                  # 企业级规划、契约、UI 规范、审查报告
-│   ├── PdfToolbox-企业级前后端并行开发总计划.md
-│   ├── ToolContract-工具契约标准.md
-│   ├── CommandContract-Tauri命令契约标准.md
-│   ├── ErrorContract-错误模型标准.md
-│   ├── ContractMigration-契约迁移计划.md
-│   ├── PdfToolbox-现状审计计划.md
-│   ├── PdfToolbox-前端UI风格规范.md
-│   ├── PdfToolbox-前端组件拆分计划.md
-│   ├── PdfToolbox-前端需求文档.md
-│   ├── PdfToolbox-前端状态模型计划.md
-│   ├── PdfToolbox-后端需求文档.md
-│   ├── PdfToolbox-前后端接口统一需求文档.md
-│   ├── PdfToolbox-计划完整性审查报告.md
-│   └── 审计输出/
-├── State/                     # 当前状态和已知风险
-│   ├── current.md
-│   └── pitfalls.md
-├── tasks/                     # 历史任务计划和待办
-├── docs/                      # 历史开发文档和 superpowers 规格文档
+├── 项目治理/                  # 规则、计划、进度、审计、状态与历史归档
+│   ├── 00-总览与决策/
+│   ├── 01-产品与前端/
+│   ├── 02-后端与契约/
+│   ├── 03-执行与协作/
+│   ├── 04-审计与验收/
+│   ├── 05-状态与风险/
+│   └── 90-历史归档/
+├── docs/superpowers/          # 规格与执行计划来源，保留原路径
 ├── scripts/                   # 辅助脚本
 ├── vite.config.ts
 ├── tsconfig.json
@@ -297,4 +273,4 @@ npm run lint         # TypeScript 类型检查
 
 - 执行任何命令前，先确认当前任务是否允许开发或验证。
 - 如果只是规划阶段，不运行构建、开发服务器或 Tauri 开发模式，除非用户明确要求。
-- 后端测试优先使用项目当前 Rust 工具链；遇到已知兼容性问题时记录到 `State/pitfalls.md`。
+- 后端测试优先使用项目当前 Rust 工具链；遇到已知兼容性问题时记录到 `项目治理/05-状态与风险/风险与注意事项.md`。

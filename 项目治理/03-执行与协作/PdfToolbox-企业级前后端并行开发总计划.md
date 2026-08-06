@@ -14,7 +14,7 @@
 - 前端从大组件驱动升级为契约驱动、组件化、工作台式界面。
 - 后端从命令散点实现升级为命令契约清晰、错误一致、输出一致的处理层。
 - 用户已确认采用“契约先行，再前后端并行开发”：前后端可以并行开发，但必须先通过 ToolContract 和 CommandContract 对齐。
-- 用户已确认契约迁移采用“前端 adapter 先兼容旧后端返回，后端逐步统一返回结构”，统一接口规范见 `项目计划/ContractMigration-契约迁移计划.md`。
+- 用户已确认契约迁移采用“前端 adapter 先兼容旧后端返回，后端逐步统一返回结构”，统一接口规范见 `项目治理/02-后端与契约/ContractMigration-契约迁移计划.md`。
 - 所有 active 工具必须做到入口、参数、命令、结果、错误、验证闭环。
 - 所有暂停或高风险能力必须被明确隔离，不能伪装成稳定功能。
 
@@ -289,12 +289,12 @@ PdfToolbox 是本地桌面工具，不是营销网站。
 
 风格方向已确认采用“轻质感升级版”，具体配色、字号、圆角、玻璃感、导航栏、按钮、卡片和表单规范见：
 
-- `项目计划/PdfToolbox-前端UI风格规范.md`
+- `项目治理/01-产品与前端/PdfToolbox-前端UI风格规范.md`
 
 前端企业级架构拆分的执行级计划见：
 
-- `项目计划/PdfToolbox-前端组件拆分计划.md`
-- `项目计划/ContractMigration-契约迁移计划.md`
+- `项目治理/01-产品与前端/PdfToolbox-前端组件拆分计划.md`
+- `项目治理/02-后端与契约/ContractMigration-契约迁移计划.md`
 
 执行要求：
 
@@ -364,9 +364,9 @@ PdfToolbox 是本地桌面工具，不是营销网站。
 
 命令、错误和审计执行标准见：
 
-- `项目计划/PdfToolbox-现状审计计划.md`
-- `项目计划/CommandContract-Tauri命令契约标准.md`
-- `项目计划/ErrorContract-错误模型标准.md`
+- `项目治理/04-审计与验收/PdfToolbox-现状审计计划.md`
+- `项目治理/02-后端与契约/CommandContract-Tauri命令契约标准.md`
+- `项目治理/02-后端与契约/ErrorContract-错误模型标准.md`
 
 ### 8.1 命令准入标准
 
@@ -522,7 +522,7 @@ Core 工具必须覆盖：
 - Windows 主流程验证通过。
 - README 更新。
 - 状态文件更新。
-- 已知风险写入 `State/pitfalls.md`。
+- 已知风险写入 `项目治理/05-状态与风险/风险与注意事项.md`。
 
 ### 11.2 版本记录
 
@@ -549,14 +549,14 @@ Core 工具必须覆盖：
 - 工具配置与命令映射审计。
 - 大组件职责拆解图。
 - 工具 UI 特殊分支清单。
-- 按 `项目计划/PdfToolbox-现状审计计划.md` 输出工具矩阵、前端入口矩阵和风险矩阵。
+- 按 `项目治理/04-审计与验收/PdfToolbox-现状审计计划.md` 输出工具矩阵、前端入口矩阵和风险矩阵。
 
 后端：
 
 - 命令注册审计。
 - PDF 操作函数审计。
 - Rust 注释缺口审计。
-- 按 `项目计划/PdfToolbox-现状审计计划.md` 输出命令矩阵和后端能力矩阵。
+- 按 `项目治理/04-审计与验收/PdfToolbox-现状审计计划.md` 输出命令矩阵和后端能力矩阵。
 
 产物：
 
@@ -626,7 +626,7 @@ Core 工具必须覆盖：
 
 前端：
 
-- 按 `项目计划/PdfToolbox-前端组件拆分计划.md` 拆 `ToolWorkspace`。
+- 按 `项目治理/01-产品与前端/PdfToolbox-前端组件拆分计划.md` 拆 `ToolWorkspace`。
 - 按组件拆分计划拆 `FilePickerPanel` 和 `SelectedFileList`。
 - 按组件拆分计划拆 `SettingsRenderer` 和通用表单控件。
 - 按组件拆分计划拆 `ProcessPanel`、`ResultPanel`、`StatusMessage`、`ResultActions`。
