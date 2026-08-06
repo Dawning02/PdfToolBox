@@ -79,7 +79,8 @@ pdftoolbox/
 | `split_pdf` | 拆分 PDF（指定页码分组） | lopdf (删除无关页面) |
 | `split_pdf_by_pages` | 按页分割 PDF（每 N 页一组） | lopdf (删除无关页面) |
 | `compress_pdf` | 压缩 PDF | lopdf (流压缩/解压) |
-| `rotate_pages` | 旋转页面 | lopdf (修改 Rotate 字典) |
+| `rotate_pages` | 旋转页面（统一角度） | lopdf (修改 Rotate 字典) |
+| `rotate_pages_per_page` | 旋转页面（按页独立角度） | lopdf (修改 Rotate 字典) |
 | `delete_pages` | 删除页面 | lopdf (delete_pages) |
 | `extract_pages` | 提取页面 | lopdf (反向删除) |
 | `reorder_pages` | 重排页面 | lopdf (新文档 + 对象拷贝) |
@@ -90,7 +91,8 @@ pdftoolbox/
 | `crop_pdf` | 裁剪页面 | lopdf (修改 MediaBox) |
 | `resize_pdf` | 调整页面大小 | lopdf (修改 MediaBox) |
 | `flatten_pdf` | 扁平化 PDF | lopdf (移除 AcroForm) |
-| `protect_pdf` | 加密 PDF | 暂不支持 (lopdf 加密有限) |
+| `protect_pdf` | 加密 PDF（RC4 128-bit） | 手动实现 (Algorithm 3.2/3.3/3.4) |
+| `protect_pdf_aes` | 加密 PDF（AES-128-CBC，V=4 R=4） | aes + cbc (RustCrypto) |
 | `unlock_pdf` | 解密 PDF | lopdf (decrypt) |
 | `get_pdf_info` | 读取元数据 | lopdf (trailer Info) |
 | `set_pdf_info` | 设置元数据 | lopdf (Info 字典) |
@@ -100,10 +102,10 @@ pdftoolbox/
 
 ### 未实现/待定功能
 
-- `edit` / `ocr` / `repair` / `split-half` 等标记为 `status: "pending"`
-- Word/PPT/Excel 互转需要 LibreOffice 集成
-- QR 码生成需要 `qrcode` crate
-- PDF/A 转换需要额外 lib
+- `ocr` 标记为 `status: "paused"`（需要 Tesseract 系统依赖决策）
+- `heic_to_jpg` 需要 libheif 系统库
+- 加密不支持 AES 模式解密（现有 `unlock_pdf` 使用 lopdf decrypt，仅兼容 RC4）
+- Release build 在 Rust 1.92.0 下 `rustls-webpki`/`image-webp` 编译失败（STATUS_STACK_BUFFER_OVERRUN）
 
 ## Tauri v2 注意事项
 
@@ -156,3 +158,29 @@ pub fn add_page_numbers(
 - `commands.rs`：Tauri 命令层，用 `///` 说明前端调用时需传入的参数和默认值
 - 测试辅助函数也用 `///` 注释说明用途
 - 错误消息使用中文
+
+## 上下文管理
+
+**必须在以下时机将任务状态持久化到 `State/` 目录：**
+
+1. **每 10 轮对话后** — 检查轮次，若超过 10 轮则将当前状态写入 `State/current.md`
+2. **用户要求清理上下文（`/compact` 或明确要求）时** — 必须先写状态再允许清理
+3. **重要阶段完成后** — 如完成一个 Phase 或修复关键问题
+
+### State/current.md
+
+记录当前对话的工作进度：
+- 当前正在进行的任务/Phase
+- 已完成的任务列表（含验证结果）
+- 待办的下一个任务
+- 最近的命令执行结果摘要
+
+### State/pitfalls.md
+
+记录项目中已知的问题和注意事项：
+- 编译/运行环境问题（如 Rust 工具链兼容性）
+- 功能实现中的已知限制或 bug
+- 需要注意的架构决策和技术债务
+- 未来需要关注的风险点
+
+写入时应简洁清晰，使用列表而非段落，确保后续对话能快速恢复上下文。
