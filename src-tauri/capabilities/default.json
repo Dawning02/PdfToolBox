@@ -8,8 +8,6 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-message",
-    "dialog:allow-ask",
-    "shell:default",
-    "shell:allow-open"
+    "dialog:allow-ask"
   ]
 }

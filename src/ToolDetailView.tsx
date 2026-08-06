@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -43,11 +43,17 @@ import {
   HeartPulse,
   Globe,
   Signature,
+  Camera,
+  Calculator,
 } from 'lucide-react';
-import { Tool } from './types';
+import { Tool, ToolRunResponse, ToolRunState } from './types';
 import { invoke } from '@tauri-apps/api/core';
 import { open as dialogOpen, save as dialogSave } from '@tauri-apps/plugin-dialog';
 import PdfPreview from './PdfPreview';
+import { runToolCommand } from './lib/command-adapters.ts';
+import { getPrimaryOutputPath } from './lib/result-utils.ts';
+import { ProcessPanel } from './features/tool-workspace/ProcessPanel.tsx';
+import { ResultPanel } from './features/tool-workspace/ResultPanel.tsx';
 
 interface ToolDetailViewProps {
   tool: Tool;
@@ -305,7 +311,61 @@ const CMD_MAP: Record<string, CmdConfig> = {
     cmd: 'markdown_to_pdf',
     getArgs: (files) => ({ file: files[0] }),
   },
+  edit: {
+    cmd: 'edit_pdf_add_text',
+    getArgs: (files, ui) => {
+      // 解析颜色值，支持 hex (#ff0000) 或 RGB 分量
+      let r = 0, g = 0, b = 0;
+      const colorStr = (ui.textColor as string) || '#000000';
+      if (colorStr.startsWith('#')) {
+        const hex = colorStr.replace('#', '');
+        r = parseInt(hex.substring(0, 2), 16) / 255;
+        g = parseInt(hex.substring(2, 4), 16) / 255;
+        b = parseInt(hex.substring(4, 6), 16) / 255;
+      }
+      return {
+        file: files[0],
+        page: ui.page || 1,
+        x: ui.x ?? 100,
+        y: ui.y ?? 100,
+        text: ui.text || '',
+        fontSize: ui.fontSize || 12,
+        r,
+        g,
+        b,
+      };
+    },
+  },
+  'cam-to-pdf': {
+    cmd: 'images_to_pdf',
+    getArgs: () => ({}),
+  },
+  'invoice-creator': {
+    cmd: 'markdown_text_to_pdf',
+    getArgs: (_files, ui) => ({ markdown: generateInvoiceMarkdown(ui) }),
+  },
+  'app-creator': {
+    cmd: 'markdown_text_to_pdf',
+    getArgs: (_files, ui) => ({ markdown: generateAppMarkdown(ui) }),
+  },
+  'form-creator': {
+    cmd: 'create_form_pdf',
+    getArgs: (_files, ui) => ({ fields: ui.formFields || [] }),
+  },
 };
+
+const CORE_TOOL_IDS = new Set([
+  'merge',
+  'split',
+  'compress',
+  'rotate',
+  'delete',
+  'extract-pages',
+  'pdf-to-text',
+  'img-to-pdf',
+  'watermark',
+  'page-num',
+]);
 
 // File filter presets
 const FILE_FILTERS: Record<string, { name: string; extensions: string[] }[]> = {
@@ -342,12 +402,172 @@ function fileNameFromPath(path: string): string {
   return parts[parts.length - 1] || path;
 }
 
+/** 从表单 UI 设置生成账单 Markdown 文本 */
+function generateInvoiceMarkdown(ui: Record<string, any>): string {
+  const items: Array<{ name: string; quantity: number; unitPrice: number }> = ui.invoiceItems || [];
+  const lines: string[] = [];
+
+  lines.push('# 发票/账单');
+  lines.push('');
+  lines.push(`**发票编号**: ${ui.invoiceNumber || 'N/A'}`);
+  const date = ui.invoiceDate || new Date().toLocaleDateString('zh-CN');
+  lines.push(`**日期**: ${date}`);
+  lines.push('');
+  lines.push('## 开票方');
+  lines.push(ui.issuerName || '未填写');
+  if (ui.issuerAddress) lines.push(`地址：${ui.issuerAddress}`);
+  if (ui.issuerPhone) lines.push(`电话：${ui.issuerPhone}`);
+  lines.push('');
+  lines.push('## 客户');
+  lines.push(ui.clientName || '未填写');
+  if (ui.clientAddress) lines.push(`地址：${ui.clientAddress}`);
+  lines.push('');
+  lines.push('## 账单明细');
+  lines.push('');
+  lines.push('| 序号 | 商品名称 | 数量 | 单价 | 金额 |');
+  lines.push('|------|---------|:----:|:----:|:----:|');
+
+  let grandTotal = 0;
+  items.forEach((item, idx) => {
+    if (!item.name?.trim()) return;
+    const qty = item.quantity || 0;
+    const price = item.unitPrice || 0;
+    const amount = qty * price;
+    grandTotal += amount;
+    lines.push(`| ${idx + 1} | ${item.name} | ${qty} | ¥${price.toFixed(2)} | ¥${amount.toFixed(2)} |`);
+  });
+
+  lines.push('');
+  lines.push(`| | **合计** | | | **¥${grandTotal.toFixed(2)}** |`);
+  lines.push('');
+
+  if (ui.invoiceNotes?.trim()) {
+    lines.push('---');
+    lines.push('');
+    lines.push(ui.invoiceNotes);
+  }
+
+  lines.push('');
+  lines.push('---');
+  lines.push('*由 PdfToolbox 自动生成*');
+
+  return lines.join('\n');
+}
+
+/** 从表单 UI 设置生成求职申请书 Markdown 文本 */
+function generateAppMarkdown(ui: Record<string, any>): string {
+  const lines: string[] = [];
+
+  // ─── 个人信息 ───
+  const name = ui.appName || '您的姓名';
+  lines.push(`# ${name}`);
+  const contactParts: string[] = [];
+  if (ui.appEmail) contactParts.push(`📧 ${ui.appEmail}`);
+  if (ui.appPhone) contactParts.push(`📞 ${ui.appPhone}`);
+  if (ui.appAddress) contactParts.push(`📍 ${ui.appAddress}`);
+  if (contactParts.length > 0) {
+    lines.push('');
+    lines.push(contactParts.join(' | '));
+  }
+  lines.push('');
+  lines.push('---');
+  lines.push('');
+
+  // ─── 求职意向 ───
+  lines.push('## 🎯 求职意向');
+  lines.push('');
+  if (ui.appTargetPosition) lines.push(`**目标职位**: ${ui.appTargetPosition}`);
+  if (ui.appExpectedSalary) lines.push(`**期望薪资**: ${ui.appExpectedSalary}`);
+  lines.push('');
+  if (ui.appSummary?.trim()) {
+    lines.push('### 个人简介');
+    lines.push('');
+    lines.push(ui.appSummary);
+    lines.push('');
+  }
+
+  lines.push('---');
+  lines.push('');
+
+  // ─── 教育经历 ───
+  const eduItems: Array<{ school: string; degree: string; major: string; startDate: string; endDate: string }> = ui.appEduItems || [];
+  if (eduItems.some((e) => e.school?.trim())) {
+    lines.push('## 🎓 教育经历');
+    lines.push('');
+    eduItems.forEach((item) => {
+      if (!item.school?.trim()) return;
+      const period = item.startDate && item.endDate ? `${item.startDate} - ${item.endDate}` : '';
+      const header = [item.school, item.degree].filter(Boolean).join(' | ');
+      lines.push(`### ${header}`);
+      if (period) lines.push(`*${period}*`);
+      if (item.major) lines.push(`专业：${item.major}`);
+      lines.push('');
+    });
+    lines.push('---');
+    lines.push('');
+  }
+
+  // ─── 工作经历 ───
+  const workItems: Array<{ company: string; position: string; startDate: string; endDate: string; description: string }> = ui.appWorkItems || [];
+  if (workItems.some((w) => w.company?.trim())) {
+    lines.push('## 💼 工作经历');
+    lines.push('');
+    workItems.forEach((item) => {
+      if (!item.company?.trim()) return;
+      const period = item.startDate && item.endDate ? `${item.startDate} - ${item.endDate}` : '';
+      const header = [item.company, item.position].filter(Boolean).join(' | ');
+      lines.push(`### ${header}`);
+      if (period) lines.push(`*${period}*`);
+      if (item.description?.trim()) {
+        const descLines = item.description.split('\n').filter((l: string) => l.trim());
+        descLines.forEach((l: string) => {
+          lines.push(`- ${l.trim()}`);
+        });
+      }
+      lines.push('');
+    });
+    lines.push('---');
+    lines.push('');
+  }
+
+  // ─── 技能 ───
+  const skills: string[] = ui.appSkills || [];
+  if (skills.length > 0 && skills.some((s) => s.trim())) {
+    lines.push('## 🛠️ 技能');
+    lines.push('');
+    const validSkills = skills.filter((s) => s.trim());
+    // 每行放 3 个技能
+    for (let i = 0; i < validSkills.length; i += 3) {
+      const row = validSkills.slice(i, i + 3);
+      lines.push(`- ${row.join('、')}`);
+    }
+    lines.push('');
+    lines.push('---');
+    lines.push('');
+  }
+
+  // ─── 自我评价 ───
+  if (ui.appSelfEval?.trim()) {
+    lines.push('## 📝 自我评价');
+    lines.push('');
+    lines.push(ui.appSelfEval);
+    lines.push('');
+    lines.push('---');
+    lines.push('');
+  }
+
+  lines.push('*由 PdfToolbox 自动生成*');
+
+  return lines.join('\n');
+}
+
 export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, iconMap }) => {
   const [filePaths, setFilePaths] = useState<string[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [resultPath, setResultPath] = useState<string>('');
   const [error, setError] = useState<string>('');
+  const [runResponse, setRunResponse] = useState<ToolRunResponse | undefined>();
   // UI settings state
   const [settings, setSettings] = useState<Record<string, unknown>>({
     splitMode: 'pages',
@@ -369,6 +589,11 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
   const [pwdResult, setPwdResult] = useState<string>('');
   // PDF to images: count of generated images
   const [imageCount, setImageCount] = useState(0);
+  // Camera-to-PDF state
+  const [capturedPhotos, setCapturedPhotos] = useState<string[]>([]);
+  const [cameraActive, setCameraActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   // When a file is selected for rotate, fetch total page count
   useEffect(() => {
@@ -384,19 +609,80 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
     }
   }, [tool.id, filePaths[0]]);
 
+  // Cleanup camera stream when component unmounts
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
+
+  // ─── Camera helpers ───
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+      setCameraActive(true);
+      setError('');
+    } catch (err) {
+      setError('无法访问摄像头: ' + (err instanceof Error ? err.message : String(err)));
+    }
+  };
+
+  const stopCameraLocally = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraActive(false);
+  };
+
+  const capturePhoto = () => {
+    if (!videoRef.current) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = videoRef.current.videoWidth;
+    canvas.height = videoRef.current.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(videoRef.current, 0, 0);
+    const dataUrl = canvas.toDataURL('image/png');
+    setCapturedPhotos(prev => [...prev, dataUrl]);
+    canvas.remove();
+  };
+
   const Icon = iconMap[tool.icon] || FileText;
   const isViewer = tool.id === 'viewer';
   const isPwdGen = tool.id === 'pwd-generator';
   const isQrGen = tool.id === 'qr-generator';
   const isWebToPdf = tool.id === 'web-to-pdf';
   const isSign = tool.id === 'sign';
+  const isCamera = tool.id === 'cam-to-pdf';
+  const isInvoiceCreator = tool.id === 'invoice-creator';
+  const hasInvoiceItems = isInvoiceCreator && Array.isArray(settings.invoiceItems) && (settings.invoiceItems as any[]).length > 0;
+  const isAppCreator = tool.id === 'app-creator';
+  const hasAppName = isAppCreator && !!(settings.appName as string)?.trim();
+  const isFormCreator = tool.id === 'form-creator';
+  const hasFormFields = isFormCreator && Array.isArray(settings.formFields) && (settings.formFields as any[]).length > 0;
   const cmdConfig = isViewer ? null : CMD_MAP[tool.id];
 
   const handleSelectFiles = async () => {
     const filterType =
       tool.id === 'img-to-pdf' || tool.id?.startsWith('heic') || tool.id?.startsWith('webp')
         ? 'image'
-        : tool.id === 'merge' || tool.id === 'overlay' || tool.id === 'compare'
+        : tool.id === 'edit'
+          ? 'pdf'
+          : tool.id === 'merge' || tool.id === 'overlay' || tool.id === 'compare'
           ? 'mixed'
           : tool.id === 'word-to-pdf' || tool.id === 'txt-to-pdf' || tool.id === 'rtf-to-pdf'
             ? 'word'
@@ -435,6 +721,54 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
     setError('');
 
     try {
+      if (CORE_TOOL_IDS.has(tool.id)) {
+        const rotations = Object.entries(rotatePageRots)
+          .filter(([_, angle]) => angle !== 0)
+          .map(([page, angle]) => ({
+            page: parseInt(page),
+            angle,
+          }));
+        const response = await runToolCommand({
+          toolId: tool.id,
+          files: filePaths,
+          settings: {
+            ...settings,
+            rotations,
+            docRotationAngle,
+          },
+          invokeCommand: (command, args) => invoke(command, args),
+        });
+
+        setIsProcessing(false);
+
+        if (!response.ok) {
+          setIsCompleted(false);
+          setResultPath('');
+          setError(response.message);
+          return;
+        }
+
+        const primaryPath = getPrimaryOutputPath(response) || '';
+        setResultPath(primaryPath);
+
+        if (tool.id === 'split') {
+          setSplitResult({
+            files: (response.files || []).map((file) => ({
+              path: file.path,
+              name: file.name,
+              pages: file.pages || 0,
+            })),
+            output_dir: response.outputDir || '',
+          });
+          setSelectedSplitFileIdx(0);
+        } else {
+          setSplitResult(null);
+        }
+
+        setIsCompleted(true);
+        return;
+      }
+
       let result: unknown;
 
       if (tool.id === 'split') {
@@ -458,11 +792,28 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
         setResultPath(sr.files[0]?.path || '');
         setSelectedSplitFileIdx(0);
       } else if (tool.id === 'rotate') {
-        result = await invoke('rotate_pages', {
-          file: filePaths[0],
-          pages: 'all',
-          angle: docRotationAngle,
-        });
+        const rotateMode = (settings.rotateMode as string) || 'unified';
+        if (rotateMode === 'perpage') {
+          const rotations = Object.entries(rotatePageRots)
+            .filter(([_, angle]) => angle !== 0)
+            .map(([page, angle]) => ({
+              page: parseInt(page),
+              angle,
+            }));
+          if (rotations.length === 0) {
+            throw new Error('请至少设置一个页面的旋转角度');
+          }
+          result = await invoke('rotate_pages_per_page', {
+            file: filePaths[0],
+            rotations,
+          });
+        } else {
+          result = await invoke('rotate_pages', {
+            file: filePaths[0],
+            pages: 'all',
+            angle: docRotationAngle,
+          });
+        }
         setResultPath(result as string);
       } else if (tool.id === 'pdf-to-img') {
         // 使用前端 pdf.js 渲染 PDF 页面为图片，无需系统级依赖
@@ -505,9 +856,42 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
         if (outputPaths.length > 0) {
           setResultPath(outputPaths[0]);
         }
+      } else if (tool.id === 'cam-to-pdf') {
+        const savedPaths: string[] = [];
+        for (const photo of capturedPhotos) {
+          const base64 = photo.split(',')[1]; // 去掉 data:image/png;base64, 前缀
+          const path = await invoke<string>('save_image_base64', { base64Data: base64, format: 'png' });
+          savedPaths.push(path);
+        }
+        result = await invoke('images_to_pdf', { files: savedPaths });
+        setResultPath(result as string);
       } else if (isPwdGen) {
         result = await invoke('generate_password', { length: settings.pwdLength || 16 });
         setPwdResult(result as string);
+      } else if (isFormCreator && filePaths.length > 0) {
+        // 在已有 PDF 上叠加表单字段
+        result = await invoke('create_form_overlay', {
+          file: filePaths[0],
+          fields: settings.formFields || [],
+        });
+        setResultPath(result as string);
+      } else if (tool.id === 'protect') {
+        const encryptAlgo = (settings.encryptAlgo as string) || 'rc4';
+        if (encryptAlgo === 'aes') {
+          const userPassword = (settings.password as string) || '';
+          if (!userPassword) throw new Error('密码不能为空');
+          const ownerPassword = (settings.ownerPassword as string) || undefined;
+          result = await invoke('protect_pdf_aes', {
+            file: filePaths[0],
+            userPassword,
+            ownerPassword: ownerPassword || undefined,
+          });
+        } else {
+          result = await invoke('protect_pdf', {
+            file: filePaths[0],
+            password: (settings.password as string) || '',
+          });
+        }
       } else {
         if (!cmdConfig) {
           setError('该工具尚未集成后端处理命令');
@@ -571,6 +955,8 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
     setSelectedSplitFileIdx(0);
     setPwdResult('');
     setImageCount(0);
+    setCapturedPhotos([]);
+    stopCameraLocally();
   };
 
   const handleSaveAs = async () => {
@@ -716,8 +1102,27 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
         return (
           <SettingsPanel icon={Lock} color="red" title="加密设置">
             <div className="space-y-4">
+              {/* 加密算法选择 */}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-zinc-500">加密算法</span>
+                <select
+                  value={(settings.encryptAlgo as string) || 'rc4'}
+                  className="text-xs bg-zinc-50 border-none rounded-lg py-1.5 px-3 focus:ring-2 focus:ring-red-500"
+                  onChange={(e) => updateSetting('encryptAlgo', e.target.value)}
+                >
+                  <option value="rc4">RC4 128-bit（兼容性好）</option>
+                  <option value="aes">AES-128-CBC（更安全）</option>
+                </select>
+              </div>
+              {(settings.encryptAlgo as string) === 'aes' && (
+                <div className="p-3 bg-amber-50 rounded-xl">
+                  <p className="text-[10px] text-amber-700">
+                    AES 加密需要 PDF 阅读器支持 PDF 2.0 标准。较旧的阅读器可能无法打开。
+                  </p>
+                </div>
+              )}
               <div className="space-y-1">
-                <span className="text-xs text-zinc-500">访问密码</span>
+                <span className="text-xs text-zinc-500">用户密码（打开文档需要）</span>
                 <input
                   type="password"
                   placeholder="设置打开文档的密码"
@@ -733,6 +1138,20 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
                   className="w-full text-xs bg-zinc-50 border-none rounded-lg py-2 px-3 focus:ring-2 focus:ring-red-500"
                 />
               </div>
+              {(settings.encryptAlgo as string) === 'aes' && (
+                <div className="space-y-1">
+                  <span className="text-xs text-zinc-500">管理密码（可选，不填则与用户密码相同）</span>
+                  <input
+                    type="password"
+                    placeholder="设置管理权限密码"
+                    className="w-full text-xs bg-zinc-50 border-none rounded-lg py-2 px-3 focus:ring-2 focus:ring-red-500"
+                    onChange={(e) => updateSetting('ownerPassword', e.target.value)}
+                  />
+                  <p className="text-[10px] text-zinc-400 italic">
+                    管理密码可修改权限，用户密码只能查看
+                  </p>
+                </div>
+              )}
             </div>
           </SettingsPanel>
         );
@@ -999,35 +1418,6 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
       case 'bookmark':
         return <BookmarkSettings updateSetting={updateSetting} />;
 
-      case 'replace-text':
-        return (
-          <SettingsPanel icon={Replace} color="blue" title="文字替换设置">
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <span className="text-xs text-zinc-500">查找内容</span>
-                <input
-                  type="text"
-                  placeholder="输入要查找的文字..."
-                  className="w-full text-sm bg-zinc-50 border border-zinc-100 rounded-xl py-2 px-3 focus:ring-2 focus:ring-blue-500"
-                  onChange={(e) => updateSetting('searchText', e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <span className="text-xs text-zinc-500">替换为</span>
-                <input
-                  type="text"
-                  placeholder="输入替换后的文字..."
-                  className="w-full text-sm bg-zinc-50 border border-zinc-100 rounded-xl py-2 px-3 focus:ring-2 focus:ring-blue-500"
-                  onChange={(e) => updateSetting('replaceText', e.target.value)}
-                />
-              </div>
-            </div>
-            <p className="text-[10px] text-zinc-400 italic mt-3">
-              替换后文字保持原有字体、字号和样式不变
-            </p>
-          </SettingsPanel>
-        );
-
       case 'split-half':
         return (
           <SettingsPanel icon={BookOpenCheck as React.ElementType} color="indigo" title="页面裁半说明">
@@ -1246,6 +1636,289 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
                     onChange={e => updateSetting('signHeight', parseFloat(e.target.value) || 1)} />
                 </div>
               </div>
+            </div>
+          </SettingsPanel>
+          );
+
+      case 'edit':
+        return (
+          <SettingsPanel icon={Edit3} color="blue" title="文字添加设置">
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <span className="text-xs text-zinc-500">文字内容</span>
+                <input
+                  type="text"
+                  placeholder="输入要添加的文字...（支持中文）"
+                  className="w-full text-sm bg-zinc-50 border border-zinc-100 rounded-xl py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => updateSetting('text', e.target.value)}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">页码</span>
+                  <input
+                    type="number" min={1} defaultValue={1}
+                    className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                    onChange={(e) => updateSetting('page', parseInt(e.target.value) || 1)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">字号</span>
+                  <input
+                    type="number" min={1} max={200} defaultValue={12}
+                    className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                    onChange={(e) => updateSetting('fontSize', parseInt(e.target.value) || 12)}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">X 位置 (pt)</span>
+                  <input
+                    type="number" defaultValue={100}
+                    className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                    onChange={(e) => updateSetting('x', parseFloat(e.target.value) || 0)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] text-zinc-400">Y 位置 (pt)</span>
+                  <input
+                    type="number" defaultValue={100}
+                    className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                    onChange={(e) => updateSetting('y', parseFloat(e.target.value) || 0)}
+                  />
+                </div>
+              </div>
+              {/* 颜色选择 */}
+              <div className="space-y-1">
+                <span className="text-xs text-zinc-500">文字颜色</span>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="color"
+                    defaultValue="#000000"
+                    className="w-10 h-10 rounded-lg border border-zinc-200 cursor-pointer bg-transparent p-0.5"
+                    onChange={(e) => updateSetting('textColor', e.target.value)}
+                  />
+                  <div className="flex gap-2 flex-wrap">
+                    {[
+                      { label: '黑', color: '#000000' },
+                      { label: '红', color: '#ef4444' },
+                      { label: '蓝', color: '#3b82f6' },
+                      { label: '绿', color: '#22c55e' },
+                      { label: '橙', color: '#f97316' },
+                      { label: '紫', color: '#a855f7' },
+                      { label: '灰', color: '#6b7280' },
+                      { label: '白', color: '#ffffff' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.color}
+                        type="button"
+                        title={preset.label}
+                        className="w-6 h-6 rounded-lg border border-zinc-200 hover:scale-110 transition-transform shadow-sm"
+                        style={{ backgroundColor: preset.color }}
+                        onClick={() => updateSetting('textColor', preset.color)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <p className="text-[10px] text-zinc-400 italic">
+                坐标原点在页面左下角，A4 页面尺寸为 595×842 pt
+              </p>
+            </div>
+          </SettingsPanel>
+        );
+
+      case 'cam-to-pdf':
+        return (
+          <SettingsPanel icon={Camera} color="blue" title="摄像头拍照">
+            {/* Camera preview */}
+            <div className="relative bg-black rounded-xl overflow-hidden mb-4" style={{ minHeight: '220px' }}>
+              {cameraActive ? (
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  className="w-full h-64 object-cover"
+                />
+              ) : (
+                <div className="w-full h-64 flex items-center justify-center bg-zinc-100">
+                  <Camera className="w-12 h-12 text-zinc-300" />
+                </div>
+              )}
+              {/* Camera controls overlay */}
+              <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-3">
+                {!cameraActive ? (
+                  <button
+                    type="button"
+                    onClick={startCamera}
+                    className="px-6 py-2.5 bg-white text-zinc-900 rounded-full text-sm font-bold shadow-lg hover:bg-zinc-100 transition-all"
+                  >
+                    开启摄像头
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={capturePhoto}
+                      className="px-6 py-2.5 bg-blue-600 text-white rounded-full text-sm font-bold shadow-lg hover:bg-blue-700 transition-all"
+                    >
+                      拍照
+                    </button>
+                    <button
+                      type="button"
+                      onClick={stopCameraLocally}
+                      className="px-4 py-2.5 bg-white/90 text-zinc-700 rounded-full text-sm font-bold shadow-lg hover:bg-white transition-all"
+                    >
+                      关闭
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Captured photos */}
+            {capturedPhotos.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-zinc-500">
+                    已拍摄 {capturedPhotos.length} 张
+                  </span>
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-zinc-300 scrollbar-track-transparent">
+                  {capturedPhotos.map((photo, idx) => (
+                    <div
+                      key={idx}
+                      className="relative flex-shrink-0 w-20 h-20 rounded-lg overflow-hidden border-2 border-zinc-200 group"
+                    >
+                      <img
+                        src={photo}
+                        alt={`照片 ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setCapturedPhotos(prev => prev.filter((_, i) => i !== idx))}
+                        className="absolute top-0.5 right-0.5 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
+                      >
+                        <X className="w-3 h-3 text-white" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!cameraActive && capturedPhotos.length === 0 && (
+              <p className="text-xs text-zinc-400 italic text-center py-3">
+                开启摄像头后即可拍摄文档页面，拍摄的照片将按顺序合并为 PDF
+              </p>
+            )}
+            {capturedPhotos.length > 0 && !cameraActive && (
+              <p className="text-[10px] text-zinc-400 italic mt-2">
+                点击「处理」将 {capturedPhotos.length} 张照片合并为 PDF
+              </p>
+            )}
+          </SettingsPanel>
+        );
+
+      case 'invoice-creator':
+        return (
+          <InvoiceSettings updateSetting={updateSetting} settings={settings} />
+        );
+
+      case 'app-creator':
+        return (
+          <AppSettings updateSetting={updateSetting} settings={settings} />
+        );
+
+      case 'form-creator':
+        return (
+          <FormCreatorSettings updateSetting={updateSetting} settings={settings} />
+        );
+
+      case 'rotate':
+        return (
+          <SettingsPanel icon={RotateCw} color="indigo" title="旋转设置">
+            <div className="space-y-4">
+              {/* 旋转模式 */}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-zinc-500">旋转模式</span>
+                <select
+                  value={(settings.rotateMode as string) || 'unified'}
+                  className="text-xs bg-zinc-50 border-none rounded-lg py-1.5 px-3 focus:ring-2 focus:ring-indigo-500"
+                  onChange={(e) => updateSetting('rotateMode', e.target.value)}
+                >
+                  <option value="unified">统一角度</option>
+                  <option value="perpage">按页设置</option>
+                </select>
+              </div>
+
+              {/* 统一角度模式 */}
+              {(settings.rotateMode as string) !== 'perpage' && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-zinc-500">旋转角度</span>
+                    <span className="text-lg font-bold text-indigo-600">{docRotationAngle}°</span>
+                  </div>
+                  <div className="flex gap-2">
+                    {[90, 180, 270].map((angle) => (
+                      <button
+                        key={angle}
+                        type="button"
+                        onClick={() => setDocRotationAngle(angle)}
+                        className={`flex-1 py-2 rounded-lg text-sm font-bold transition-all ${
+                          docRotationAngle === angle
+                            ? 'bg-indigo-600 text-white shadow-md'
+                            : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'
+                        }`}
+                      >
+                        {angle}°
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 按页设置模式 */}
+              {(settings.rotateMode as string) === 'perpage' && (
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  <p className="text-[10px] text-zinc-400">为每页单独设置旋转角度</p>
+                  {Array.from({ length: rotateTotalPages }, (_, i) => i + 1).map((pageNum) => {
+                    const pageAngle = rotatePageRots[pageNum] || 0;
+                    return (
+                      <div key={pageNum} className="flex items-center gap-3 py-1.5 border-b border-zinc-50 last:border-0">
+                        <span className="w-12 text-xs text-zinc-500 font-medium">第 {pageNum} 页</span>
+                        <div className="flex gap-1.5 flex-1">
+                          {[0, 90, 180, 270].map((angle) => (
+                            <button
+                              key={angle}
+                              type="button"
+                              onClick={() => setRotatePageRots((prev) => ({
+                                ...prev,
+                                [pageNum]: angle,
+                              }))}
+                              className={`flex-1 py-1 rounded text-[10px] font-bold transition-all ${
+                                (rotatePageRots[pageNum] || 0) === angle
+                                  ? angle === 0
+                                    ? 'bg-zinc-200 text-zinc-700'
+                                    : 'bg-indigo-600 text-white'
+                                  : 'bg-zinc-50 text-zinc-500 hover:bg-zinc-100'
+                              }`}
+                            >
+                              {angle === 0 ? '原样' : `${angle}°`}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <p className="text-[10px] text-zinc-400 italic">
+                共 {rotateTotalPages} 页，旋转值会累加到页面原有的旋转之上
+              </p>
             </div>
           </SettingsPanel>
         );
@@ -1605,6 +2278,985 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
     );
   };
 
+  // ─── Invoice Creator Settings ───
+
+  const InvoiceSettings = ({
+    updateSetting: _up,
+    settings,
+  }: {
+    updateSetting: (k: string, v: unknown) => void;
+    settings: Record<string, unknown>;
+  }) => {
+    const [items, setItems] = useState<{ name: string; quantity: number; unitPrice: number }[]>([
+      { name: '', quantity: 1, unitPrice: 0 },
+    ]);
+
+    const updateItems = (newItems: typeof items) => {
+      setItems(newItems);
+      _up('invoiceItems', newItems.filter((i) => i.name.trim()));
+    };
+
+    const addItem = () => {
+      updateItems([...items, { name: '', quantity: 1, unitPrice: 0 }]);
+    };
+
+    const removeItem = (idx: number) => {
+      const next = items.filter((_, i) => i !== idx);
+      updateItems(next.length ? next : [{ name: '', quantity: 1, unitPrice: 0 }]);
+    };
+
+    const setItem = (idx: number, key: 'name' | 'quantity' | 'unitPrice', val: string | number) => {
+      const numVal = typeof val === 'string' ? (key === 'name' ? val : parseFloat(val) || 0) : val;
+      const next = items.map((item, i) => (i === idx ? { ...item, [key]: numVal } : item));
+      updateItems(next);
+    };
+
+    const total = items.reduce((sum, item) => sum + (item.quantity || 0) * (item.unitPrice || 0), 0);
+
+    return (
+      <div className="space-y-4">
+        {/* 基本信息 */}
+        <SettingsPanel icon={Calculator} color="blue" title="基本信息">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <span className="text-[10px] text-zinc-400">发票编号</span>
+              <input
+                type="text"
+                placeholder="INV-2024-001"
+                defaultValue=""
+                className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                onChange={(e) => _up('invoiceNumber', e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <span className="text-[10px] text-zinc-400">日期</span>
+              <input
+                type="date"
+                defaultValue={new Date().toISOString().split('T')[0]}
+                className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                onChange={(e) => _up('invoiceDate', e.target.value)}
+              />
+            </div>
+          </div>
+        </SettingsPanel>
+
+        {/* 开票方 & 客户 */}
+        <SettingsPanel icon={Calculator} color="indigo" title="开票方与客户">
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-zinc-500">开票方</span>
+              <input
+                type="text"
+                placeholder="公司名称"
+                className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-indigo-500"
+                onChange={(e) => _up('issuerName', e.target.value)}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="地址"
+                  className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-indigo-500"
+                  onChange={(e) => _up('issuerAddress', e.target.value)}
+                />
+                <input
+                  type="text"
+                  placeholder="电话"
+                  className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-indigo-500"
+                  onChange={(e) => _up('issuerPhone', e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="w-full h-px bg-zinc-100" />
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-zinc-500">客户</span>
+              <input
+                type="text"
+                placeholder="客户名称"
+                className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-indigo-500"
+                onChange={(e) => _up('clientName', e.target.value)}
+              />
+              <input
+                type="text"
+                placeholder="客户地址"
+                className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-indigo-500"
+                onChange={(e) => _up('clientAddress', e.target.value)}
+              />
+            </div>
+          </div>
+        </SettingsPanel>
+
+        {/* 商品明细 */}
+        <SettingsPanel icon={Calculator} color="emerald" title="账单明细">
+          <div className="space-y-3">
+            {/* 表头 */}
+            <div className="grid grid-cols-[1fr_60px_80px_80px] gap-2 text-[10px] font-bold text-zinc-400 px-1">
+              <span>商品名称</span>
+              <span className="text-center">数量</span>
+              <span className="text-right">单价</span>
+              <span className="text-right">金额</span>
+            </div>
+
+            {/* 商品行 */}
+            {items.map((item, idx) => {
+              const amount = (item.quantity || 0) * (item.unitPrice || 0);
+              return (
+                <div key={idx} className="grid grid-cols-[1fr_60px_80px_80px_24px] gap-2 items-center">
+                  <input
+                    type="text"
+                    placeholder="商品/服务名称"
+                    value={item.name}
+                    className="w-full text-[11px] bg-zinc-50 border border-zinc-100 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-emerald-500"
+                    onChange={(e) => setItem(idx, 'name', e.target.value)}
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={item.quantity}
+                    className="w-full text-[11px] text-center bg-zinc-50 border border-zinc-100 rounded-lg py-1.5 px-1 focus:ring-2 focus:ring-emerald-500"
+                    onChange={(e) => setItem(idx, 'quantity', e.target.value)}
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    value={item.unitPrice}
+                    className="w-full text-[11px] text-right bg-zinc-50 border border-zinc-100 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-emerald-500"
+                    onChange={(e) => setItem(idx, 'unitPrice', e.target.value)}
+                  />
+                  <span className="text-[11px] text-right text-zinc-700 font-medium tabular-nums">
+                    ¥{amount.toFixed(2)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeItem(idx)}
+                    className="p-1 text-zinc-400 hover:text-red-500 transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+
+            {/* 添加按钮 */}
+            <button
+              type="button"
+              onClick={addItem}
+              className="w-full py-2 text-xs text-emerald-600 border border-dashed border-emerald-200 rounded-lg hover:bg-emerald-50 transition-colors"
+            >
+              + 添加商品
+            </button>
+
+            {/* 合计 */}
+            <div className="flex justify-end pt-2 border-t border-zinc-100">
+              <div className="flex items-center gap-4">
+                <span className="text-xs font-bold text-zinc-500">合计</span>
+                <span className="text-lg font-black text-emerald-700 tabular-nums">
+                  ¥{total.toFixed(2)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </SettingsPanel>
+
+        {/* 备注 */}
+        <SettingsPanel icon={Calculator} color="amber" title="备注">
+          <textarea
+            placeholder="付款条款、备注信息..."
+            rows={3}
+            className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-amber-500 resize-none"
+            onChange={(e) => _up('invoiceNotes', e.target.value)}
+          />
+        </SettingsPanel>
+      </div>
+    );
+  };
+
+  // ─── App Creator Settings ───
+
+  const AppSettings = ({
+    updateSetting: _up,
+    settings,
+  }: {
+    updateSetting: (k: string, v: unknown) => void;
+    settings: Record<string, unknown>;
+  }) => {
+    // Education history
+    const [eduItems, setEduItems] = useState<{ school: string; degree: string; major: string; startDate: string; endDate: string }[]>([
+      { school: '', degree: '', major: '', startDate: '', endDate: '' },
+    ]);
+    // Work experience
+    const [workItems, setWorkItems] = useState<{ company: string; position: string; startDate: string; endDate: string; description: string }[]>([
+      { company: '', position: '', startDate: '', endDate: '', description: '' },
+    ]);
+    // Skills
+    const [skillList, setSkillList] = useState<string[]>(['']);
+
+    const updateEduItems = (items: typeof eduItems) => {
+      setEduItems(items);
+      _up('appEduItems', items.filter((i) => i.school.trim()));
+    };
+    const updateWorkItems = (items: typeof workItems) => {
+      setWorkItems(items);
+      _up('appWorkItems', items.filter((i) => i.company.trim()));
+    };
+    const updateSkills = (skills: string[]) => {
+      setSkillList(skills);
+      _up('appSkills', skills.filter((s) => s.trim()));
+    };
+
+    const addEdu = () => {
+      updateEduItems([...eduItems, { school: '', degree: '', major: '', startDate: '', endDate: '' }]);
+    };
+    const removeEdu = (idx: number) => {
+      const next = eduItems.filter((_, i) => i !== idx);
+      updateEduItems(next.length ? next : [{ school: '', degree: '', major: '', startDate: '', endDate: '' }]);
+    };
+    const setEduField = (idx: number, key: string, val: string) => {
+      const next = eduItems.map((item, i) => (i === idx ? { ...item, [key]: val } : item));
+      updateEduItems(next);
+    };
+
+    const addWork = () => {
+      updateWorkItems([...workItems, { company: '', position: '', startDate: '', endDate: '', description: '' }]);
+    };
+    const removeWork = (idx: number) => {
+      const next = workItems.filter((_, i) => i !== idx);
+      updateWorkItems(next.length ? next : [{ company: '', position: '', startDate: '', endDate: '', description: '' }]);
+    };
+    const setWorkField = (idx: number, key: string, val: string) => {
+      const next = workItems.map((item, i) => (i === idx ? { ...item, [key]: val } : item));
+      updateWorkItems(next);
+    };
+
+    const addSkill = () => {
+      updateSkills([...skillList, '']);
+    };
+    const removeSkill = (idx: number) => {
+      const next = skillList.filter((_, i) => i !== idx);
+      updateSkills(next.length ? next : ['']);
+    };
+    const setSkill = (idx: number, val: string) => {
+      const next = skillList.map((s, i) => (i === idx ? val : s));
+      updateSkills(next);
+    };
+
+    return (
+      <div className="space-y-4">
+        {/* 个人信息 */}
+        <SettingsPanel icon={FileText} color="blue" title="个人信息">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <span className="text-[10px] text-zinc-400">姓名</span>
+                <input
+                  type="text"
+                  placeholder="您的姓名"
+                  className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => _up('appName', e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] text-zinc-400">邮箱</span>
+                <input
+                  type="email"
+                  placeholder="email@example.com"
+                  className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => _up('appEmail', e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] text-zinc-400">电话</span>
+                <input
+                  type="tel"
+                  placeholder="138-0000-0000"
+                  className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => _up('appPhone', e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] text-zinc-400">地址</span>
+                <input
+                  type="text"
+                  placeholder="所在城市/地址"
+                  className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => _up('appAddress', e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+        </SettingsPanel>
+
+        {/* 求职意向 */}
+        <SettingsPanel icon={FileText} color="indigo" title="求职意向">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <span className="text-[10px] text-zinc-400">目标职位</span>
+                <input
+                  type="text"
+                  placeholder="如：高级前端工程师"
+                  className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-indigo-500"
+                  onChange={(e) => _up('appTargetPosition', e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] text-zinc-400">期望薪资</span>
+                <input
+                  type="text"
+                  placeholder="面议 / 20K-30K"
+                  className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-indigo-500"
+                  onChange={(e) => _up('appExpectedSalary', e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <span className="text-[10px] text-zinc-400">个人简介</span>
+              <textarea
+                placeholder="简要介绍自己的核心竞争力和职业目标..."
+                rows={3}
+                className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-indigo-500 resize-none"
+                onChange={(e) => _up('appSummary', e.target.value)}
+              />
+            </div>
+          </div>
+        </SettingsPanel>
+
+        {/* 教育经历 */}
+        <SettingsPanel icon={FileText} color="orange" title="教育经历">
+          <div className="space-y-3">
+            {eduItems.map((item, idx) => (
+              <div key={idx} className="p-3 bg-zinc-50 rounded-xl border border-zinc-100 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-zinc-500">教育 {idx + 1}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeEdu(idx)}
+                    className="p-1 text-zinc-400 hover:text-red-500 transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="col-span-2 space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">学校名称</span>
+                    <input
+                      type="text"
+                      placeholder="大学名称"
+                      value={item.school}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-orange-500"
+                      onChange={(e) => setEduField(idx, 'school', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">学位</span>
+                    <input
+                      type="text"
+                      placeholder="本科/硕士/博士"
+                      value={item.degree}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-orange-500"
+                      onChange={(e) => setEduField(idx, 'degree', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">专业</span>
+                    <input
+                      type="text"
+                      placeholder="计算机科学"
+                      value={item.major}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-orange-500"
+                      onChange={(e) => setEduField(idx, 'major', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">开始时间</span>
+                    <input
+                      type="month"
+                      value={item.startDate}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-orange-500"
+                      onChange={(e) => setEduField(idx, 'startDate', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">结束时间</span>
+                    <input
+                      type="month"
+                      value={item.endDate}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-orange-500"
+                      onChange={(e) => setEduField(idx, 'endDate', e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={addEdu}
+              className="w-full py-2 text-xs text-orange-600 border border-dashed border-orange-200 rounded-lg hover:bg-orange-50 transition-colors"
+            >
+              + 添加教育经历
+            </button>
+          </div>
+        </SettingsPanel>
+
+        {/* 工作经历 */}
+        <SettingsPanel icon={FileText} color="emerald" title="工作经历">
+          <div className="space-y-3">
+            {workItems.map((item, idx) => (
+              <div key={idx} className="p-3 bg-zinc-50 rounded-xl border border-zinc-100 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-zinc-500">工作 {idx + 1}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeWork(idx)}
+                    className="p-1 text-zinc-400 hover:text-red-500 transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">公司</span>
+                    <input
+                      type="text"
+                      placeholder="公司名称"
+                      value={item.company}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-emerald-500"
+                      onChange={(e) => setWorkField(idx, 'company', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">职位</span>
+                    <input
+                      type="text"
+                      placeholder="职位名称"
+                      value={item.position}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-emerald-500"
+                      onChange={(e) => setWorkField(idx, 'position', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">开始时间</span>
+                    <input
+                      type="month"
+                      value={item.startDate}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-emerald-500"
+                      onChange={(e) => setWorkField(idx, 'startDate', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">结束时间</span>
+                    <input
+                      type="month"
+                      value={item.endDate}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-emerald-500"
+                      onChange={(e) => setWorkField(idx, 'endDate', e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="text-[9px] text-zinc-400">工作描述</span>
+                  <textarea
+                    placeholder="每行一条工作职责/成就"
+                    rows={3}
+                    value={item.description}
+                    className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-emerald-500 resize-none"
+                    onChange={(e) => setWorkField(idx, 'description', e.target.value)}
+                  />
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={addWork}
+              className="w-full py-2 text-xs text-emerald-600 border border-dashed border-emerald-200 rounded-lg hover:bg-emerald-50 transition-colors"
+            >
+              + 添加工作经历
+            </button>
+          </div>
+        </SettingsPanel>
+
+        {/* 技能标签 */}
+        <SettingsPanel icon={FileText} color="purple" title="技能">
+          <div className="space-y-2">
+            {skillList.map((skill, idx) => (
+              <div key={idx} className="flex gap-2 items-center">
+                <input
+                  type="text"
+                  placeholder="如：JavaScript、React、Python"
+                  value={skill}
+                  className="flex-1 text-[11px] bg-zinc-50 border border-zinc-100 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-purple-500"
+                  onChange={(e) => setSkill(idx, e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => removeSkill(idx)}
+                  className="p-1.5 text-zinc-400 hover:text-red-500 transition-colors flex-shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={addSkill}
+              className="w-full py-1.5 text-xs text-purple-600 border border-dashed border-purple-200 rounded-lg hover:bg-purple-50 transition-colors"
+            >
+              + 添加技能
+            </button>
+          </div>
+        </SettingsPanel>
+
+        {/* 自我评价 */}
+        <SettingsPanel icon={FileText} color="rose" title="自我评价（可选）">
+          <textarea
+            placeholder="简要描述个人特质、职业态度和未来规划..."
+            rows={4}
+            className="w-full text-xs bg-zinc-50 border border-zinc-100 rounded-lg py-2 px-3 focus:ring-2 focus:ring-rose-500 resize-none"
+            onChange={(e) => _up('appSelfEval', e.target.value)}
+          />
+        </SettingsPanel>
+      </div>
+    );
+  };
+
+  // ─── Form Creator Settings ───
+
+  const FormCreatorSettings = ({
+    updateSetting: _up,
+    settings,
+  }: {
+    updateSetting: (k: string, v: unknown) => void;
+    settings: Record<string, unknown>;
+  }) => {
+    interface FormFieldItem {
+      name: string;
+      fieldType: string;
+      page: number;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      defaultValue: string;
+      options: string[];
+      required: boolean;
+      readOnly: boolean;
+      maxLength: string;
+      tooltip: string;
+      radioGroup: string;
+    }
+
+    const [fieldList, setFieldList] = useState<FormFieldItem[]>([
+      { name: '', fieldType: 'text', page: 1, x: 50, y: 50, width: 200, height: 30, defaultValue: '', options: [], required: false, readOnly: false, maxLength: '', tooltip: '', radioGroup: '' },
+    ]);
+
+    const updateFields = (list: FormFieldItem[]) => {
+      setFieldList(list);
+      // 传递给 Tauri 命令时使用 snake_case
+      const mapped = list
+        .filter((f) => f.name.trim())
+        .map((f) => ({
+          name: f.name.trim(),
+          field_type: f.fieldType,
+          page: f.page,
+          x: f.x,
+          y: f.y,
+          width: f.width,
+          height: f.height,
+          default_value: f.defaultValue || null,
+          options: f.options,
+          required: f.required,
+          read_only: f.readOnly,
+          max_length: f.maxLength ? parseInt(f.maxLength) || null : null,
+          tooltip: f.tooltip || null,
+          radio_group: f.radioGroup || null,
+        }));
+      _up('formFields', mapped);
+    };
+
+    const addField = () => {
+      updateFields([
+        ...fieldList,
+        { name: '', fieldType: 'text', page: 1, x: 50, y: 50, width: 200, height: 30, defaultValue: '', options: [], required: false, readOnly: false, maxLength: '', tooltip: '', radioGroup: '' },
+      ]);
+    };
+
+    const removeField = (idx: number) => {
+      const next = fieldList.filter((_, i) => i !== idx);
+      updateFields(next.length ? next : [
+        { name: '', fieldType: 'text', page: 1, x: 50, y: 50, width: 200, height: 30, defaultValue: '', options: [], required: false, readOnly: false, maxLength: '', tooltip: '', radioGroup: '' },
+      ]);
+    };
+
+    const setField = (idx: number, key: keyof FormFieldItem, val: string | number | boolean) => {
+      const numVal = typeof val === 'string' && key !== 'name' && key !== 'fieldType' && key !== 'defaultValue' && key !== 'tooltip' && key !== 'maxLength' && key !== 'radioGroup'
+        ? parseFloat(val) || 0
+        : val;
+      const next = fieldList.map((f, i) => (i === idx ? { ...f, [key]: numVal } : f));
+      updateFields(next);
+    };
+
+    const addOption = (idx: number) => {
+      const next = fieldList.map((f, i) => {
+        if (i === idx) {
+          return { ...f, options: [...f.options, ''] };
+        }
+        return f;
+      });
+      setFieldList(next);
+      // Also trigger updateFields via an options update
+      const updatedList = next;
+      const mapped = updatedList
+        .filter((f: FormFieldItem) => f.name.trim())
+        .map((f: FormFieldItem) => ({
+          name: f.name.trim(),
+          field_type: f.fieldType,
+          page: f.page,
+          x: f.x,
+          y: f.y,
+          width: f.width,
+          height: f.height,
+          default_value: f.defaultValue || null,
+          options: f.options,
+          required: f.required,
+          read_only: f.readOnly,
+          max_length: f.maxLength ? parseInt(f.maxLength) || null : null,
+          tooltip: f.tooltip || null,
+          radio_group: f.radioGroup || null,
+        }));
+      _up('formFields', mapped);
+    };
+
+    const removeOption = (fieldIdx: number, optIdx: number) => {
+      const next = fieldList.map((f, i) => {
+        if (i === fieldIdx) {
+          return { ...f, options: f.options.filter((_, oi) => oi !== optIdx) };
+        }
+        return f;
+      });
+      setFieldList(next);
+      const updatedList = next;
+      const mapped = updatedList
+        .filter((f: FormFieldItem) => f.name.trim())
+        .map((f: FormFieldItem) => ({
+          name: f.name.trim(),
+          field_type: f.fieldType,
+          page: f.page,
+          x: f.x,
+          y: f.y,
+          width: f.width,
+          height: f.height,
+          default_value: f.defaultValue || null,
+          options: f.options,
+          required: f.required,
+          read_only: f.readOnly,
+          max_length: f.maxLength ? parseInt(f.maxLength) || null : null,
+          tooltip: f.tooltip || null,
+          radio_group: f.radioGroup || null,
+        }));
+      _up('formFields', mapped);
+    };
+
+    const setOption = (fieldIdx: number, optIdx: number, val: string) => {
+      const next = fieldList.map((f, i) => {
+        if (i === fieldIdx) {
+          const newOpts = [...f.options];
+          newOpts[optIdx] = val;
+          return { ...f, options: newOpts };
+        }
+        return f;
+      });
+      setFieldList(next);
+      const updatedList = next;
+      const mapped = updatedList
+        .filter((f: FormFieldItem) => f.name.trim())
+        .map((f: FormFieldItem) => ({
+          name: f.name.trim(),
+          field_type: f.fieldType,
+          page: f.page,
+          x: f.x,
+          y: f.y,
+          width: f.width,
+          height: f.height,
+          default_value: f.defaultValue || null,
+          options: f.options,
+          required: f.required,
+          read_only: f.readOnly,
+          max_length: f.maxLength ? parseInt(f.maxLength) || null : null,
+          tooltip: f.tooltip || null,
+          radio_group: f.radioGroup || null,
+        }));
+      _up('formFields', mapped);
+    };
+
+    const totalFields = fieldList.filter((f) => f.name.trim()).length;
+
+    return (
+      <div className="space-y-4">
+        {/* 字段列表 */}
+        <SettingsPanel icon={FileText} color="blue" title="表单字段配置">
+          <div className="space-y-3">
+            <p className="text-[10px] text-zinc-400 leading-relaxed">
+              配置表单中的每个字段。字段将按顺序从上到下排列在 PDF 页面上。
+              PDF 坐标原点在页面左下角，Y 从页面顶部向下计算。
+            </p>
+            <div className="flex items-center gap-2 p-2 bg-amber-50 rounded-lg">
+              <div className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
+              <span className="text-[9px] text-amber-700">
+                未选择文件时创建空白 PDF，选择 PDF 文件后在文件上叠加表单字段
+              </span>
+            </div>
+
+            {fieldList.map((field, idx) => (
+              <div key={idx} className="p-3 bg-zinc-50 rounded-xl border border-zinc-100 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-zinc-500">
+                    字段 {idx + 1}
+                    {field.name && <span className="text-zinc-400 ml-1">({field.name})</span>}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeField(idx)}
+                    className="p-1 text-zinc-400 hover:text-red-500 transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+
+                {/* 基本属性 */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="col-span-2 space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">字段名称</span>
+                    <input
+                      type="text"
+                      placeholder="如：姓名、邮箱、同意条款"
+                      value={field.name}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-blue-500"
+                      onChange={(e) => setField(idx, 'name', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">字段类型</span>
+                    <select
+                      value={field.fieldType}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-blue-500"
+                      onChange={(e) => setField(idx, 'fieldType', e.target.value)}
+                    >
+                      <option value="text">文本输入框 (Text)</option>
+                      <option value="textarea">多行文本域 (TextArea)</option>
+                      <option value="checkbox">复选框 (Checkbox)</option>
+                      <option value="choice">下拉选择框 (Choice)</option>
+                      <option value="radio">单选按钮组 (Radio)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">页码</span>
+                    <input
+                      type="number" min={1}
+                      value={field.page}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-blue-500"
+                      onChange={(e) => setField(idx, 'page', parseInt(e.target.value) || 1)}
+                    />
+                  </div>
+                </div>
+
+                {/* 位置和尺寸 */}
+                <div className="grid grid-cols-4 gap-2">
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">X (pt)</span>
+                    <input
+                      type="number" min={0}
+                      value={field.x}
+                      className="w-full text-[10px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-blue-500"
+                      onChange={(e) => setField(idx, 'x', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">Y (pt)</span>
+                    <input
+                      type="number" min={0}
+                      value={field.y}
+                      className="w-full text-[10px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-blue-500"
+                      onChange={(e) => setField(idx, 'y', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">宽度</span>
+                    <input
+                      type="number" min={1}
+                      value={field.width}
+                      className="w-full text-[10px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-blue-500"
+                      onChange={(e) => setField(idx, 'width', e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">高度</span>
+                    <input
+                      type="number" min={1}
+                      value={field.height}
+                      className="w-full text-[10px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-blue-500"
+                      onChange={(e) => setField(idx, 'height', e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {/* 默认值（仅文本字段） */}
+                {field.fieldType === 'text' && (
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] text-zinc-400">默认值（可选）</span>
+                    <input
+                      type="text"
+                      placeholder="输入默认显示文本"
+                      value={field.defaultValue}
+                      className="w-full text-[11px] bg-white border border-zinc-200 rounded-lg py-1.5 px-2 focus:ring-2 focus:ring-blue-500"
+                      onChange={(e) => setField(idx, 'defaultValue', e.target.value)}
+                    />
+                  </div>
+                )}
+
+                {/* 字段属性（文本类字段） */}
+                {(field.fieldType === 'text' || field.fieldType === 'textarea') && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="flex items-center gap-1.5 text-[9px] text-zinc-500 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={field.required}
+                        onChange={(e) => setField(idx, 'required', e.target.checked)}
+                        className="rounded border-zinc-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      必填
+                    </label>
+                    <label className="flex items-center gap-1.5 text-[9px] text-zinc-500 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={field.readOnly}
+                        onChange={(e) => setField(idx, 'readOnly', e.target.checked)}
+                        className="rounded border-zinc-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      只读
+                    </label>
+                    <div className="space-y-0.5">
+                      <span className="text-[9px] text-zinc-400">最大长度</span>
+                      <input
+                        type="number" min={0} placeholder="不限"
+                        value={field.maxLength}
+                        className="w-full text-[10px] bg-white border border-zinc-200 rounded-lg py-1 px-2 focus:ring-2 focus:ring-blue-500"
+                        onChange={(e) => setField(idx, 'maxLength', e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-0.5">
+                      <span className="text-[9px] text-zinc-400">提示文本</span>
+                      <input
+                        type="text" placeholder="鼠标悬停时显示"
+                        value={field.tooltip}
+                        className="w-full text-[10px] bg-white border border-zinc-200 rounded-lg py-1 px-2 focus:ring-2 focus:ring-blue-500"
+                        onChange={(e) => setField(idx, 'tooltip', e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {field.fieldType === 'checkbox' && (
+                  <p className="text-[9px] text-zinc-400 italic">
+                    复选框的初始状态为未选中，用户点击后可切换
+                  </p>
+                )}
+
+                {/* 选项列表（下拉选择框 / 单选按钮组） */}
+                {(field.fieldType === 'choice' || field.fieldType === 'radio') && (
+                  <div className="space-y-1.5">
+                    <span className="text-[9px] text-zinc-400">选项列表</span>
+                    {field.options.map((opt, oi) => (
+                      <div key={oi} className="flex gap-1 items-center">
+                        <input
+                          type="text"
+                          placeholder={`选项 ${oi + 1}`}
+                          value={opt}
+                          className="flex-1 text-[10px] bg-white border border-zinc-200 rounded-lg py-1 px-2 focus:ring-2 focus:ring-blue-500"
+                          onChange={(e) => setOption(idx, oi, e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeOption(idx, oi)}
+                          className="p-1 text-zinc-400 hover:text-red-500 transition-colors flex-shrink-0"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => addOption(idx)}
+                      className="w-full py-1 text-[10px] text-blue-600 border border-dashed border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
+                    >
+                      + 添加选项
+                    </button>
+
+                    {/* 单选按钮组名称 */}
+                    {field.fieldType === 'radio' && (
+                      <div className="space-y-0.5 pt-1">
+                        <span className="text-[9px] text-zinc-400">单选按钮组名称</span>
+                        <input
+                          type="text"
+                          placeholder="如: gender, color"
+                          value={field.radioGroup}
+                          className="w-full text-[10px] bg-white border border-zinc-200 rounded-lg py-1 px-2 focus:ring-2 focus:ring-blue-500"
+                          onChange={(e) => setField(idx, 'radioGroup', e.target.value)}
+                        />
+                        <p className="text-[8px] text-zinc-400 italic">
+                          同组名称的单选按钮将互斥选择
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+
+            <button
+              type="button"
+              onClick={addField}
+              className="w-full py-2 text-xs text-blue-600 border border-dashed border-blue-200 rounded-lg hover:bg-blue-50 transition-colors"
+            >
+              + 添加字段
+            </button>
+
+            {totalFields > 0 && (
+              <div className="flex justify-end pt-2 border-t border-zinc-100">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] text-zinc-400">共</span>
+                  <span className="text-sm font-bold text-blue-700">{totalFields}</span>
+                  <span className="text-[10px] text-zinc-400">个字段</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </SettingsPanel>
+
+        {/* A4 尺寸参考 */}
+        <SettingsPanel icon={FileText} color="zinc" title="尺寸参考">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-2 bg-zinc-50 rounded-lg">
+              <p className="text-[10px] font-bold text-zinc-700">A4 页面</p>
+              <p className="text-[9px] text-zinc-500">595 × 842 pt</p>
+            </div>
+            <div className="p-2 bg-zinc-50 rounded-lg">
+              <p className="text-[10px] font-bold text-zinc-700">常用字段宽度</p>
+              <p className="text-[9px] text-zinc-500">短文本: 150pt / 长文本: 400pt</p>
+            </div>
+            <div className="p-2 bg-zinc-50 rounded-lg">
+              <p className="text-[10px] font-bold text-zinc-700">常用字段高度</p>
+              <p className="text-[9px] text-zinc-500">单行: 25pt / 多行: 60-80pt</p>
+            </div>
+            <div className="p-2 bg-zinc-50 rounded-lg">
+              <p className="text-[10px] font-bold text-zinc-700">坐标系统</p>
+              <p className="text-[9px] text-zinc-500">Y 从页面顶部 (0) 向下递增</p>
+            </div>
+          </div>
+        </SettingsPanel>
+      </div>
+    );
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, x: 20 }}
@@ -1815,6 +3467,45 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
                   )}
                 </button>
               </motion.div>
+            ) : tool.id === 'replace-text' && filePaths.length > 0 && !isCompleted ? (
+              <motion.div
+                key="replace-preview"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="space-y-6"
+              >
+                {/* 文件信息栏 */}
+                <div className="flex items-center justify-between bg-white rounded-2xl px-4 py-3 border border-zinc-100">
+                  <div className="flex items-center gap-3 overflow-hidden">
+                    <FileText className="w-4 h-4 text-blue-500 flex-shrink-0" />
+                    <span className="text-sm font-medium text-zinc-600 truncate">
+                      {fileNameFromPath(filePaths[0])}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => setFilePaths([])}
+                    className="text-xs text-blue-500 hover:text-blue-600 hover:underline whitespace-nowrap ml-3"
+                  >
+                    选择其他文件
+                  </button>
+                </div>
+
+                {/* PDF 预览（scroll 模式：所有页面垂直排列，滚轮自然浏览，与 WPS 一致） */}
+                <div
+                  className="rounded-2xl overflow-hidden border border-zinc-200"
+                  style={{ height: '60vh' }}
+                >
+                  <PdfPreview filePath={filePaths[0]} mode="scroll" />
+                </div>
+
+                {/* 错误提示 */}
+                {error && (
+                  <div className="p-4 bg-red-50 border border-red-100 rounded-2xl text-red-700 text-sm">
+                    {error}
+                  </div>
+                )}
+
+              </motion.div>
             ) : !isCompleted ? (
               <motion.div
                 key="processing"
@@ -1827,7 +3518,7 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
                 {renderSpecificSettings()}
 
                 {/* File Selection */}
-                {!isPwdGen && !isQrGen && !isWebToPdf && (
+                {!isPwdGen && !isQrGen && !isWebToPdf && !isCamera && !isInvoiceCreator && !isAppCreator && (
                   <div
                     className="relative border-2 border-dashed border-zinc-200 rounded-3xl p-12 text-center transition-all hover:border-zinc-300 hover:bg-zinc-50/50 cursor-pointer"
                     onClick={handleSelectFiles}
@@ -1845,7 +3536,7 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
                 )}
 
                 {/* File List */}
-                {!isPwdGen && !isQrGen && !isWebToPdf && filePaths.length > 0 && (
+                {!isPwdGen && !isQrGen && !isWebToPdf && !isCamera && !isInvoiceCreator && !isAppCreator && filePaths.length > 0 && (
                   <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -1900,10 +3591,10 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
 
                 {/* Process Button */}
                 <button
-                  disabled={(filePaths.length === 0 && !isPwdGen && !isQrGen && !isWebToPdf) || isProcessing}
+                  disabled={(filePaths.length === 0 && !isPwdGen && !isQrGen && !isWebToPdf && !isCamera && !isInvoiceCreator && !isAppCreator && !isFormCreator) || isProcessing || (isCamera && capturedPhotos.length === 0) || (isInvoiceCreator && !hasInvoiceItems) || (isAppCreator && !hasAppName) || (isFormCreator && !hasFormFields)}
                   onClick={handleProcess}
                   className={`w-full py-4 rounded-2xl font-bold text-lg shadow-xl transition-all flex items-center justify-center gap-3 ${
-                    (filePaths.length > 0 || isPwdGen || isQrGen || isWebToPdf) && !isProcessing
+                    ((filePaths.length > 0 || isPwdGen || isQrGen || isWebToPdf || (isCamera && capturedPhotos.length > 0) || (isInvoiceCreator && hasInvoiceItems) || (isAppCreator && hasAppName) || (isFormCreator && hasFormFields))) && !isProcessing
                       ? 'bg-zinc-900 text-white hover:bg-zinc-800 shadow-zinc-200'
                       : 'bg-zinc-100 text-zinc-400 cursor-not-allowed'
                   }`}
@@ -2038,7 +3729,61 @@ export const ToolDetailView: React.FC<ToolDetailViewProps> = ({ tool, onBack, ic
 
         {/* Right: Sidebar */}
         <div className="space-y-6 lg:flex lg:flex-col lg:justify-end">
-          {/* 隐私说明 — 始终置顶 */}
+          {/* 文字替换设置面板 — 第一个子元素 */}
+          {tool.id === 'replace-text' && filePaths.length > 0 && !isCompleted && (
+            <SettingsPanel icon={Replace} color="blue" title="文字替换设置">
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <span className="text-xs text-zinc-500">查找内容</span>
+                  <input
+                    type="text"
+                    placeholder="输入要查找的文字..."
+                    className="w-full text-sm bg-zinc-50 border border-zinc-100 rounded-xl py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                    onChange={(e) => updateSetting('searchText', e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <span className="text-xs text-zinc-500">替换为</span>
+                  <input
+                    type="text"
+                    placeholder="输入替换后的文字..."
+                    className="w-full text-sm bg-zinc-50 border border-zinc-100 rounded-xl py-2 px-3 focus:ring-2 focus:ring-blue-500"
+                    onChange={(e) => updateSetting('replaceText', e.target.value)}
+                  />
+                </div>
+              </div>
+              <p className="text-[10px] text-zinc-400 italic mt-3">
+                替换后文字保持原有字体、字号和样式不变
+              </p>
+            </SettingsPanel>
+          )}
+
+          {/* 处理按钮 — 第二个子元素 */}
+          {tool.id === 'replace-text' && filePaths.length > 0 && !isCompleted && (
+            <button
+              disabled={isProcessing}
+              onClick={handleProcess}
+              className={`w-full py-4 rounded-2xl font-bold text-lg shadow-xl transition-all flex items-center justify-center gap-3 ${
+                !isProcessing
+                  ? 'bg-zinc-900 text-white hover:bg-zinc-800 shadow-zinc-200'
+                  : 'bg-zinc-100 text-zinc-400 cursor-not-allowed'
+              }`}
+            >
+              {isProcessing ? (
+                <>
+                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  正在处理...
+                </>
+              ) : (
+                <>
+                  <Replace className="w-5 h-5" />
+                  开始替换文字
+                </>
+              )}
+            </button>
+          )}
+
+          {/* 隐私说明 */}
           <div className="bg-zinc-900 rounded-3xl p-6 text-white overflow-hidden relative">
             <div className="absolute -right-4 -bottom-4 w-24 h-24 bg-white/5 rounded-full blur-2xl" />
             <h4 className="font-bold text-sm mb-4 flex items-center gap-2">
