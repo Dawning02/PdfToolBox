@@ -1,6 +1,6 @@
 # PdfToolbox 项目治理
 
-> 状态：本地提交已完成，待远端同步
+> 状态：已分类并同步备份
 > 当前文档分支：`docs/planning-governance-20260806`
 > 最近同步：2026-08-06
 
@@ -44,7 +44,7 @@
 
 恢复前先执行 `git status -sb` 确认工作区，再切换相应分支或从指定提交检出目标文件。不得将文档重组提交与源码变更混合。
 
-本次重组提交为 `0776d16`（`docs: reorganize project governance`）。远端同步须在 GitHub CLI 认证恢复后执行。
+本次重组提交为 `19f9bfb`（`docs: reorganize project governance`），已同步到 `origin/docs/planning-governance-20260806`。
 
 ## 例外
 
